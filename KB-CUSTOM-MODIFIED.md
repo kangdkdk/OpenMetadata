@@ -22,6 +22,7 @@
 | v8 | `custom/1.13.3-v2-instance-code-report-project-add` | InstanceCode 목록을 그룹 카드가 아닌 개별 코드값 평면 목록으로 재설계 (kb_instance.py 실제 데이터 구조 반영) |
 | v9 | `custom/1.13.3-v2-instance-code-report-project-add` | InstanceCode 목록을 다시 그룹(인스턴스) 단위 3컬럼(인스턴스코드명/식별자/담당자)으로 재설계 |
 | v10 | `custom/1.13.3-v2-instance-code-report-project-add` | Explore 검색결과 InstanceCode/ReportProject 아이콘·브레드크럼 지원 + 담당자 아바타 프로필 링크 |
+| v11 | `custom/1.13.3-v2-instance-code-report-project-add` | InstanceCode 데이터 모델을 kb_instance.py 원본 구조(인스턴스 1개=엔티티 1개, 코드값은 내장 리스트)로 전환 |
 | v1 | `custom/1.13.3-v2-instance-code-report-project-add` | 테이블 Schema 탭 컬럼 목록에 16개 메타데이터 필드 추가 (Custom Properties 기반) |
 | v2 | `custom/1.13.3-v2-instance-code-report-project-add` | 신규 12개 컬럼을 "컬럼 관리" 드롭다운 뒤에 숨기지 않고 기본 노출로 변경 |
 | v3 | `custom/1.13.3-v2-instance-code-report-project-add` | 16개 필드를 사용자가 요청한 정확한 순서로 재배열, 라벨을 요청 단어에 맞게 수정 |
@@ -323,6 +324,50 @@ CSV 내보내기에서 `instanceCodeName?.name` 대신 `getEntityName()`을 써�
 | `openmetadata-ui/.../utils/EntityBreadcrumbPureUtils.ts` | `getEntityBreadcrumbs`에 두 엔티티 case 분기 추가 |
 | `openmetadata-ui/.../components/common/OwnerAvatarGroup/OwnerAvatarGroup-kb-cust.tsx` | 아바타를 담당자 User 상세 페이지 링크로 감쌈 |
 | `openmetadata-ui/.../components/Database/SchemaTable/SchemaTable.component.tsx` | CSV 내보내기 인스턴스 코드명 표시를 `getEntityName()`으로 통일 |
+
+## v11 — InstanceCode 데이터 모델을 kb_instance.py 원본 구조로 전환 (코드값 1개=엔티티 1개 → 인스턴스 1개=엔티티 1개, 코드값은 내장 리스트)
+
+지금까지 InstanceCode는 "코드값 하나 = 엔티티 하나"로 단순화되어 있었으나(코드값끼리
+FQN 충돌을 피하려 `{codeGroup}_{codeValue}` 합성 이름을 씀), 사용자가 원본 DataHub
+커넥터 `kb_instance.py`의 실제 모델(`Instance2Json.instance()` — 업무인스턴스식별자
+하나당 엔티티 하나, `kbInstanceDetails`로 코드값 리스트를 내장)과 동일하게 맞춰달라고
+요청. 스키마 자체를 재설계: `codeValue`/`codeName`/`sortOrder`/`registeredDate`
+필드를 제거하고 `codes`(`InstanceCodeDetail` 배열: codeValue/codeName/registeredDate/
+sortOrder) 필드로 대체, `name`/FQN은 이제 코드값 접미사 없이 `codeGroup` 자체.
+
+**연쇄 수정 범위**: `instanceCode-kb-cust.json`/`createInstanceCode-kb-cust.json`(스키마,
+`mvn install`로 Java 모델 재생성) → `InstanceCodeRepositoryKbCust.java`/
+`InstanceCodeMapperKbCust.java`(제거된 필드 참조 수정) → `instance_code_index_mapping.json`
+4개 로케일(ES 매핑, `codes` object 필드로 교체) → `instance_to_openmetadata.py`(인스턴스
+그룹당 payload 1개씩 생성하도록 재작성, 기존엔 코드값마다 payload를 따로 만들었음) →
+`itmeta_to_openmetadata.py`(컬럼의 `인스턴스식별자`가 이제 InstanceCode의 `codeGroup`과
+정확히 1:1 매칭되므로, 예전에 썼던 "그룹 대표 엔티티 추정" 우회 로직을 걷어내고 직접
+매칭으로 단순화) → 프런트 생성 타입(`generated/entity/data/instanceCode-kb-cust.ts`,
+`generated/api/data/createInstanceCode-kb-cust.ts`, 자동 생성 파이프라인이 없어 수동
+동기화) → `InstanceCodeListPage-kb-cust.tsx`(더 이상 클라이언트에서 codeGroup별로
+묶을 필요 없이 조회된 엔티티를 그대로 나열 - 이미 인스턴스 단위임) →
+`InstanceCodeGroupDetailsPage-kb-cust.tsx`(codeGroup으로 필터링된 여러 엔티티를 조회하던
+방식에서 `getInstanceCodeByFqn`으로 단일 엔티티를 조회해 그 `codes` 배열을 표로 렌더링하는
+방식으로 재작성) → `InstanceCodePopoverValue-kb-cust.tsx`(컬럼 커스텀 프로퍼티 팝오버에서
+단일 코드값/코드명 대신 `codes` 배열 전체를 나열) → `skills/kb-seed-sample-data`의
+`seed_instance_codes`(샘플 데이터 생성도 동일하게 전환).
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-spec/.../entity/data/instanceCode-kb-cust.json` | `codeValue`/`codeName`/`sortOrder`/`registeredDate` 제거, `codes`(InstanceCodeDetail 배열) 필드로 대체 |
+| `openmetadata-spec/.../api/data/createInstanceCode-kb-cust.json` | 동일하게 `codes` 배열로 전환 |
+| `openmetadata-spec/.../elasticsearch/{en,jp,ru,zh}/instance_code_index_mapping.json` | ES 매핑을 `codes` object 필드로 교체 |
+| `openmetadata-service/.../jdbi3/InstanceCodeRepositoryKbCust.java` | 변경 추적(UPDATE_FIELDS/PATCH_FIELDS, entitySpecificUpdate)을 `codes` 필드 기준으로 수정 |
+| `openmetadata-service/.../resources/data/InstanceCodeMapperKbCust.java` | `withCodes()`로 매핑 |
+| `openmetadata-ui/.../generated/entity/data/instanceCode-kb-cust.ts` | 수동으로 `codes`/`InstanceCodeDetail` 타입 반영 |
+| `openmetadata-ui/.../generated/api/data/createInstanceCode-kb-cust.ts` | 동일 |
+| `openmetadata-ui/.../pages/InstanceCodePage/InstanceCodeListPage-kb-cust.tsx` | 클라이언트 그룹핑 로직 제거(이미 인스턴스 단위 엔티티) |
+| `openmetadata-ui/.../pages/InstanceCodePage/InstanceCodeGroupDetailsPage-kb-cust.tsx` | 단일 엔티티 조회 + `codes` 배열 렌더링으로 재작성 |
+| `openmetadata-ui/.../components/common/CustomPropertyTable/InstanceCodePopoverValue-kb-cust.tsx` | 팝오버에 `codes` 배열 전체 표시 |
+| `openmetadata-ui/.../locale/languages/*.json` (17개 파일) | `code-value-plural-kb-cust` 신규 키 추가 |
+| `datahub/instance_to_openmetadata.py` | 인스턴스 그룹당 엔티티 1개(코드값 리스트 내장)로 재작성 |
+| `datahub/itmeta_to_openmetadata.py` | InstanceCode 매칭을 codeGroup 직접 매칭으로 단순화(대표 엔티티 추정 로직 제거) |
+| `skills/kb-seed-sample-data/scripts/seed_sample_data.py` | `seed_instance_codes`를 동일한 모델로 전환 |
 
 ## 신규 기능: 테이블 컬럼 메타데이터 확장 라인
 

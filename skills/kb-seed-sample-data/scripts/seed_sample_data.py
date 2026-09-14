@@ -114,22 +114,26 @@ def seed_dashboard_service(client: OMClient, service_name: str, service_type: st
 
 
 def seed_instance_codes(client: OMClient, code_group: str, code_group_name: str, count: int):
-    for i in range(count):
-        value = f"{i+1:02d}"
-        client.post(
-            "instanceCodes",
-            {
-                "name": f"{code_group}_{value}",
-                "codeGroup": code_group,
-                "codeGroupName": code_group_name,
-                "codeValue": value,
-                "codeName": f"{code_group_name} {i+1}",
-                "sortOrder": i + 1,
-                "registeredDate": "20260101",
-                "active": True,
-            },
-        )
-    print(f"  {count} InstanceCode entries created (group: {code_group})")
+    codes = [
+        {
+            "codeValue": f"{i+1:02d}",
+            "codeName": f"{code_group_name} {i+1}",
+            "sortOrder": i + 1,
+            "registeredDate": "20260101",
+        }
+        for i in range(count)
+    ]
+    client.post(
+        "instanceCodes",
+        {
+            "name": code_group,
+            "codeGroup": code_group,
+            "codeGroupName": code_group_name,
+            "codes": codes,
+            "active": True,
+        },
+    )
+    print(f"  1 InstanceCode entity created with {count} code value(s) (group: {code_group})")
 
 
 def seed_report_projects(client: OMClient, target_service: str, count: int):

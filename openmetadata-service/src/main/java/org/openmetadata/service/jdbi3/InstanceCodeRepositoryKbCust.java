@@ -13,7 +13,7 @@ import org.openmetadata.service.util.EntityUtil.RelationIncludes;
 
 public class InstanceCodeRepositoryKbCust extends EntityRepository<InstanceCode> {
   static final String UPDATE_FIELDS =
-      "displayName,description,codeGroup,codeGroupName,codeValue,codeName,sortOrder,registeredDate,active";
+      "displayName,description,codeGroup,codeGroupName,codes,active";
   static final String PATCH_FIELDS = UPDATE_FIELDS;
 
   public InstanceCodeRepositoryKbCust() {
@@ -77,23 +77,8 @@ public class InstanceCodeRepositoryKbCust extends EntityRepository<InstanceCode>
               recordChangeIfDifferent(
                   "codeGroupName", original.getCodeGroupName(), updated.getCodeGroupName()));
       compareAndUpdate(
-          "codeValue",
-          () ->
-              recordChangeIfDifferent(
-                  "codeValue", original.getCodeValue(), updated.getCodeValue()));
-      compareAndUpdate(
-          "codeName",
-          () -> recordChangeIfDifferent("codeName", original.getCodeName(), updated.getCodeName()));
-      compareAndUpdate(
-          "sortOrder",
-          () ->
-              recordChangeIfDifferent(
-                  "sortOrder", original.getSortOrder(), updated.getSortOrder()));
-      compareAndUpdate(
-          "registeredDate",
-          () ->
-              recordChangeIfDifferent(
-                  "registeredDate", original.getRegisteredDate(), updated.getRegisteredDate()));
+          "codes",
+          () -> recordChangeIfDifferent("codes", original.getCodes(), updated.getCodes()));
       compareAndUpdate(
           "active",
           () -> recordChangeIfDifferent("active", original.getActive(), updated.getActive()));

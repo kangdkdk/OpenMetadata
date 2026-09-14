@@ -2,17 +2,43 @@
   "$id": "https://open-metadata.org/schema/entity/data/instanceCode-kb-cust.json",
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "InstanceCode",
-  "description": "This schema defines the InstanceCode entity. An `InstanceCode` is a single code value belonging to a named code group (e.g. group `PAYMENT_METHOD`, value `01` = 'Credit Card').",
+  "description": "This schema defines the InstanceCode entity. An `InstanceCode` represents one business instance (업무인스턴스, e.g. 'PAYMENT_METHOD') and embeds the list of code values that belong to it (e.g. '01' = 'Credit Card', '02' = 'Bank Transfer') - matching the source DataHub connector's kbInstance model, where one instance groups many code values rather than one entity per code value.",
   "type": "object",
   "javaType": "org.openmetadata.schema.entity.data.InstanceCode",
   "javaInterfaces": ["org.openmetadata.schema.EntityInterface"],
+  "definitions": {
+    "instanceCodeDetail": {
+      "type": "object",
+      "javaType": "org.openmetadata.schema.type.InstanceCodeDetail",
+      "properties": {
+        "codeValue": {
+          "description": "The code value within this instance. Example: '01'.",
+          "type": "string"
+        },
+        "codeName": {
+          "description": "Display name for the code value. Example: 'Credit Card'.",
+          "type": "string"
+        },
+        "registeredDate": {
+          "description": "Date this code value was registered, in 'yyyyMMdd' format.",
+          "type": "string"
+        },
+        "sortOrder": {
+          "description": "Sort order of this code value within the instance.",
+          "type": "integer"
+        }
+      },
+      "required": ["codeValue", "codeName"],
+      "additionalProperties": false
+    }
+  },
   "properties": {
     "id": {
       "description": "Unique identifier of this InstanceCode instance.",
       "$ref": "../../type/basic.json#/definitions/uuid"
     },
     "name": {
-      "description": "A unique name that identifies this InstanceCode. Example: 'PAYMENT_METHOD_01'.",
+      "description": "A unique name that identifies this InstanceCode - the business instance identifier (업무인스턴스식별자). Example: 'PAYMENT_METHOD'.",
       "$ref": "../../type/basic.json#/definitions/entityName"
     },
     "fullyQualifiedName": {
@@ -28,31 +54,22 @@
       "$ref": "../../type/basic.json#/definitions/markdown"
     },
     "codeGroup": {
-      "description": "Code group identifier this code belongs to. Example: 'PAYMENT_METHOD'.",
+      "description": "Business instance identifier (업무인스턴스식별자). Example: 'PAYMENT_METHOD'.",
       "type": "string"
     },
     "codeGroupName": {
-      "description": "Display name of the code group. Example: '결제수단코드'.",
+      "description": "Display name of the instance. Example: '결제수단코드'.",
       "type": "string"
     },
-    "codeValue": {
-      "description": "The code value within the group. Example: '01'.",
-      "type": "string"
-    },
-    "codeName": {
-      "description": "Display name for the code value. Example: '결제수단코드 1'.",
-      "type": "string"
-    },
-    "sortOrder": {
-      "description": "Sort order of this code within its group.",
-      "type": "integer"
-    },
-    "registeredDate": {
-      "description": "Date this code was registered, in 'yyyyMMdd' format.",
-      "type": "string"
+    "codes": {
+      "description": "The code values belonging to this instance.",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/instanceCodeDetail"
+      }
     },
     "active": {
-      "description": "Whether this code is currently active.",
+      "description": "Whether this instance is currently active.",
       "type": "boolean",
       "default": true
     },
@@ -86,6 +103,6 @@
       "default": false
     }
   },
-  "required": ["id", "name", "codeGroup", "codeGroupName", "codeValue", "codeName"],
+  "required": ["id", "name", "codeGroup", "codeGroupName"],
   "additionalProperties": false
 }

@@ -29,40 +29,8 @@ import { parseInstanceCodeOwners } from '../../utils/InstanceCodeOwnerUtils-kb-c
 import { getInstanceCodeGroupPath } from '../../utils/RouterUtils';
 import { showErrorToast } from '../../utils/ToastUtils';
 
-interface InstanceCodeGroupRow {
-  id: string;
-  name: string;
-  codeGroup: string;
-  codeGroupName?: string;
-  description?: string;
-}
-
-const buildInstanceCodeGroups = (
-  instanceCodes: InstanceCode[]
-): InstanceCodeGroupRow[] => {
-  const codesByGroup = new Map<string, InstanceCode[]>();
-  instanceCodes.forEach((instanceCode) => {
-    const codes = codesByGroup.get(instanceCode.codeGroup) ?? [];
-    codes.push(instanceCode);
-    codesByGroup.set(instanceCode.codeGroup, codes);
-  });
-
-  return Array.from(codesByGroup.entries())
-    .map(([codeGroup, codes]) => {
-      const representative = [...codes].sort(
-        (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
-      )[0];
-
-      return {
-        id: codeGroup,
-        name: representative.codeGroupName || codeGroup,
-        codeGroup,
-        codeGroupName: representative.codeGroupName,
-        description: representative.description,
-      };
-    })
-    .sort((a, b) => a.codeGroup.localeCompare(b.codeGroup));
-};
+const sortInstanceCodes = (instanceCodes: InstanceCode[]) =>
+  [...instanceCodes].sort((a, b) => a.codeGroup.localeCompare(b.codeGroup));
 
 const InstanceCodeListPage = () => {
   const { t } = useTranslation();
@@ -86,8 +54,8 @@ const InstanceCodeListPage = () => {
     fetchInstanceCodes();
   }, [fetchInstanceCodes]);
 
-  const instanceCodeGroups = useMemo(
-    () => buildInstanceCodeGroups(instanceCodes),
+  const sortedInstanceCodes = useMemo(
+    () => sortInstanceCodes(instanceCodes),
     [instanceCodes]
   );
 
@@ -108,13 +76,13 @@ const InstanceCodeListPage = () => {
 
   const { titleAndCount } = useTitleAndCount({
     titleKey: 'label.instance-code-plural-kb-cust',
-    count: instanceCodeGroups.length,
+    count: sortedInstanceCodes.length,
     loading,
   });
 
   const handleRowClick = useCallback(
-    (group: InstanceCodeGroupRow) => {
-      navigate(getInstanceCodeGroupPath(group.codeGroup));
+    (instanceCode: InstanceCode) => {
+      navigate(getInstanceCodeGroupPath(instanceCode.codeGroup));
     },
     [navigate]
   );
@@ -129,24 +97,24 @@ const InstanceCodeListPage = () => {
   );
 
   const renderCell = useCallback(
-    (group: InstanceCodeGroupRow, columnId: string): ReactNode => {
+    (instanceCode: InstanceCode, columnId: string): ReactNode => {
       switch (columnId) {
         case 'codeGroupName':
           return (
             <Typography size="text-sm" weight="medium">
-              {group.codeGroupName || group.codeGroup}
+              {instanceCode.codeGroupName || instanceCode.codeGroup}
             </Typography>
           );
         case 'codeGroupId':
           return (
             <Typography className="tw:font-mono" size="text-sm">
-              {group.codeGroup}
+              {instanceCode.codeGroup}
             </Typography>
           );
         case 'owners':
           return (
             <OwnerAvatarGroup
-              owners={parseInstanceCodeOwners(group.description)}
+              owners={parseInstanceCodeOwners(instanceCode.description)}
             />
           );
         default:
@@ -157,7 +125,7 @@ const InstanceCodeListPage = () => {
   );
 
   const content = useMemo(() => {
-    if (!loading && instanceCodeGroups.length === 0) {
+    if (!loading && sortedInstanceCodes.length === 0) {
       return (
         <ErrorPlaceHolder
           className="tw:border-none"
@@ -174,7 +142,7 @@ const InstanceCodeListPage = () => {
         ariaLabel={t('label.instance-code-plural-kb-cust')}
         columns={columns}
         disableSelection={true}
-        entities={instanceCodeGroups}
+        entities={sortedInstanceCodes}
         loading={loading}
         renderCell={renderCell}
         selectedEntities={[]}
@@ -183,7 +151,7 @@ const InstanceCodeListPage = () => {
         onSelectAll={() => {}}
       />
     );
-  }, [loading, instanceCodeGroups, columns, renderCell, handleRowClick, t]);
+  }, [loading, sortedInstanceCodes, columns, renderCell, handleRowClick, t]);
 
   return (
     <Box className="tw:p-6" direction="col" gap={4}>

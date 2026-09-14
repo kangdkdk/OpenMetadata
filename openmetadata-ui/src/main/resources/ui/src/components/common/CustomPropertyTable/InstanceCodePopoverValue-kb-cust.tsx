@@ -56,18 +56,18 @@ const InstanceCodePopoverValue: FC<InstanceCodePopoverValueProps> = ({
         </Typography.Text>
         <Typography.Text>{instanceCode?.codeGroupName}</Typography.Text>
       </div>
-      <div className="d-flex justify-between">
-        <Typography.Text type="secondary">
-          {t('label.code-value-kb-cust')}
-        </Typography.Text>
-        <Typography.Text>{instanceCode?.codeValue}</Typography.Text>
-      </div>
-      <div className="d-flex justify-between">
-        <Typography.Text type="secondary">
-          {t('label.code-name-kb-cust')}
-        </Typography.Text>
-        <Typography.Text>{instanceCode?.codeName}</Typography.Text>
-      </div>
+      {instanceCode?.codes && instanceCode.codes.length > 0 && (
+        <div className="d-flex flex-column">
+          <Typography.Text type="secondary">
+            {t('label.code-value-plural-kb-cust')}
+          </Typography.Text>
+          {instanceCode.codes.map((code) => (
+            <Typography.Text key={code.codeValue}>
+              {code.codeValue} - {code.codeName}
+            </Typography.Text>
+          ))}
+        </div>
+      )}
       {instanceCode?.description && (
         <div className="d-flex flex-column">
           <Typography.Text type="secondary">

@@ -717,3 +717,23 @@ NON_SERVICE_TYPE_ASSETS, 브레드크럼 유틸 2개, OwnerAvatarGroup 링크, S
 매번 포함되어 있었으므로(빌드는 git 커밋 상태가 아니라 작업 디렉터리 기준으로 동작) 이미
 로컬 배포본에 반영되어 실행 중이었음 — 별도 재배포 없이 커밋만 진행.
 
+### 2026-09-14 — InstanceCode 데이터 모델 전환(v11) — 빌드/오프라인 검증만, 서버 라운드트립 미완
+
+**⚠ 이 항목은 표준 체크리스트를 전부 통과하지 못한 상태로 기록한다.** 로컬 Docker
+Desktop이 이번 세션 내내 기동되지 않아(`docker ps` 연결 실패) 실제 OpenMetadata 서버에
+PUT/GET을 날려보는 라운드트립 검증(항목 1/2/4/12)을 하지 못했다. Docker가 켜지는 대로
+반드시 재검증 필요 — 특히 (a) 기존에 이미 적재된 구버전 InstanceCode 데이터(codeValue/
+codeName 등 옛 필드를 가진 JSON)가 새 Java 모델로 정상 역직렬화되는지, (b)
+`instance_to_openmetadata.py` 재실행이 기존 7건(코드값 단위)을 새 구조(인스턴스 단위)로
+올바르게 정리하는지(기존 엔티티가 고아로 남지 않는지 -이름이 바뀌므로 옛 이름의 엔티티는
+자동으로 안 지워짐, 별도 정리 필요할 수 있음), (c) `itmeta_to_openmetadata.py`가
+`instanceCodeName`을 실제로 올바른 InstanceCode에 연결하는지 실제 서버 기준으로.
+
+확인된 것: `openmetadata-spec`/`openmetadata-service` 빌드 성공(Java 모델 재생성 +
+`InstanceCodeRepositoryKbCust`/`InstanceCodeMapperKbCust` 컴파일 통과), UI
+`npx tsc --noEmit` 413줄로 베이스라인과 동일(신규 에러 없음), `yarn build` 성공.
+`instance_to_openmetadata.py`의 `build_group_payload()`(인스턴스 1개당 codes 배열을
+가진 payload 1개 생성, 목록성코드 스킵)와 `itmeta_to_openmetadata.py`의
+`build_column()`(인스턴스식별자→codeGroup 직접 매칭)을 가짜 Oracle 데이터로 오프라인
+단위 검증(서버 호출 없이 순수 함수만) — 전부 통과.
+

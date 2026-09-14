@@ -38,7 +38,7 @@ import {
 import { EntityReference } from '../../generated/entity/type';
 import { useClipboard } from '../../hooks/useClipBoard';
 import { useFqn } from '../../hooks/useFqn';
-import { getInstanceCodes } from '../../rest/instanceCodeAPI-kb-cust';
+import { getInstanceCodeByFqn } from '../../rest/instanceCodeAPI-kb-cust';
 import { getTableList } from '../../rest/tableAPI';
 import entityUtilClassBase from '../../utils/EntityUtilClassBase';
 import {
@@ -57,22 +57,18 @@ const InstanceCodeGroupDetailsPage = () => {
   const { t } = useTranslation();
   const { fqn: codeGroup } = useFqn();
 
-  const [instanceCodes, setInstanceCodes] = useState<InstanceCode[]>([]);
+  const [instanceCode, setInstanceCode] = useState<InstanceCode>();
   const [loading, setLoading] = useState(true);
   const [relatedTables, setRelatedTables] = useState<RelatedTableMatch[]>([]);
   const [relatedTablesLoading, setRelatedTablesLoading] = useState(true);
 
   const { onCopyToClipBoard } = useClipboard('');
 
-  const fetchInstanceCodes = useCallback(async () => {
+  const fetchInstanceCode = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await getInstanceCodes({ limit: 200 });
-      setInstanceCodes(
-        response.data
-          .filter((instanceCode) => instanceCode.codeGroup === codeGroup)
-          .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-      );
+      const response = await getInstanceCodeByFqn(codeGroup);
+      setInstanceCode(response);
     } catch (error) {
       showErrorToast(error as AxiosError);
     } finally {
@@ -81,12 +77,12 @@ const InstanceCodeGroupDetailsPage = () => {
   }, [codeGroup]);
 
   useEffect(() => {
-    fetchInstanceCodes();
-  }, [fetchInstanceCodes]);
+    fetchInstanceCode();
+  }, [fetchInstanceCode]);
 
   useEffect(() => {
     const fetchRelatedTables = async () => {
-      if (instanceCodes.length === 0) {
+      if (!instanceCode?.id) {
         setRelatedTables([]);
         setRelatedTablesLoading(false);
 
@@ -94,9 +90,6 @@ const InstanceCodeGroupDetailsPage = () => {
       }
       setRelatedTablesLoading(true);
       try {
-        const instanceCodeIds = new Set(
-          instanceCodes.map((instanceCode) => instanceCode.id)
-        );
         const response = await getTableList({
           fields: 'columns,extension',
           limit: 200,
@@ -107,10 +100,7 @@ const InstanceCodeGroupDetailsPage = () => {
             const linkedInstanceCode = column.extension?.instanceCodeName as
               | EntityReference
               | undefined;
-            if (
-              linkedInstanceCode?.id &&
-              instanceCodeIds.has(linkedInstanceCode.id)
-            ) {
+            if (linkedInstanceCode?.id === instanceCode.id) {
               matches.push({ table, columnName: column.name });
             }
           });
@@ -124,15 +114,18 @@ const InstanceCodeGroupDetailsPage = () => {
     };
 
     fetchRelatedTables();
-  }, [instanceCodes]);
+  }, [instanceCode?.id]);
 
-  const codeGroupName = useMemo(
-    () => instanceCodes[0]?.codeGroupName,
-    [instanceCodes]
+  const codes = useMemo(
+    () =>
+      [...(instanceCode?.codes ?? [])].sort(
+        (a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)
+      ),
+    [instanceCode]
   );
 
   const ownersByType = useMemo(() => {
-    const owners = parseInstanceCodeOwners(instanceCodes[0]?.description);
+    const owners = parseInstanceCodeOwners(instanceCode?.description);
     const grouped = new Map<string, typeof owners>();
     owners.forEach((owner) => {
       const key = owner.type || t('label.owner-kb-cust');
@@ -140,7 +133,7 @@ const InstanceCodeGroupDetailsPage = () => {
     });
 
     return Array.from(grouped.entries());
-  }, [instanceCodes, t]);
+  }, [instanceCode, t]);
 
   const { breadcrumbs } = useBreadcrumbs({
     items: [
@@ -149,7 +142,9 @@ const InstanceCodeGroupDetailsPage = () => {
         url: '/instanceCodes',
       },
       {
-        name: codeGroupName ? `${codeGroup} | ${codeGroupName}` : codeGroup,
+        name: instanceCode?.codeGroupName
+          ? `${codeGroup} | ${instanceCode.codeGroupName}`
+          : codeGroup,
         url: '',
         isActive: true,
       },
@@ -162,23 +157,21 @@ const InstanceCodeGroupDetailsPage = () => {
       t('label.business-instance-content-kb-cust'),
       t('label.registered-date-kb-cust'),
     ].join('\t');
-    const rows = instanceCodes.map((instanceCode) =>
-      [
-        instanceCode.codeValue,
-        instanceCode.codeName ?? '',
-        instanceCode.registeredDate ?? '',
-      ].join('\t')
+    const rows = codes.map((code) =>
+      [code.codeValue, code.codeName ?? '', code.registeredDate ?? ''].join(
+        '\t'
+      )
     );
     onCopyToClipBoard([header, ...rows].join('\n'));
     showSuccessToast(t('message.copied-to-clipboard'));
-  }, [instanceCodes, onCopyToClipBoard, t]);
+  }, [codes, onCopyToClipBoard, t]);
 
   const content = useMemo(() => {
     if (loading) {
       return <Loader />;
     }
 
-    if (instanceCodes.length === 0) {
+    if (!instanceCode) {
       return (
         <ErrorPlaceHolder
           className="tw:border-none"
@@ -225,33 +218,33 @@ const InstanceCodeGroupDetailsPage = () => {
             ]}>
             {(col) => <Table.Head id={col.id} key={col.id} label={col.label} />}
           </Table.Header>
-          <Table.Body items={instanceCodes}>
-            {(instanceCode) => (
+          <Table.Body items={codes}>
+            {(code) => (
               <Table.Row
                 columns={[
                   { id: 'codeValue' },
                   { id: 'codeName' },
                   { id: 'registeredDate' },
                 ]}
-                id={instanceCode.id ?? instanceCode.name}
-                key={instanceCode.id}>
+                id={code.codeValue}
+                key={code.codeValue}>
                 {(col) => (
                   <Table.Cell key={col.id}>
                     {col.id === 'codeValue' && (
                       <Typography size="text-sm" weight="medium">
-                        {instanceCode.codeValue}
+                        {code.codeValue}
                       </Typography>
                     )}
                     {col.id === 'codeName' && (
                       <Typography size="text-sm">
-                        {instanceCode.codeName || NO_DATA}
+                        {code.codeName || NO_DATA}
                       </Typography>
                     )}
                     {col.id === 'registeredDate' && (
                       <Typography
                         className="tw:text-secondary tw:font-mono"
                         size="text-sm">
-                        {instanceCode.registeredDate || NO_DATA}
+                        {code.registeredDate || NO_DATA}
                       </Typography>
                     )}
                   </Table.Cell>
@@ -262,10 +255,10 @@ const InstanceCodeGroupDetailsPage = () => {
         </Table>
       </>
     );
-  }, [loading, instanceCodes, handleCopyTable, t]);
+  }, [loading, instanceCode, codes, handleCopyTable, t]);
 
   const infoBox = useMemo(() => {
-    const description = instanceCodes[0]?.description;
+    const description = instanceCode?.description;
     const definition = parseInstanceCodeDefinition(description);
     const standardClassification =
       parseInstanceCodeStandardClassification(description);
@@ -304,7 +297,7 @@ const InstanceCodeGroupDetailsPage = () => {
         </Box>
       </Card>
     );
-  }, [instanceCodes, codeGroup, t]);
+  }, [instanceCode, codeGroup, t]);
 
   const relatedTablesPanel = useMemo(
     () => (
@@ -387,7 +380,7 @@ const InstanceCodeGroupDetailsPage = () => {
         <Box direction="col" gap={2}>
           <Box align="center" direction="row" gap={3}>
             <Typography size="text-xl" weight="semibold">
-              {codeGroupName || codeGroup}
+              {instanceCode?.codeGroupName || codeGroup}
             </Typography>
             <Badge color="brand" size="md">
               {codeGroup}

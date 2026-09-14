@@ -1,10 +1,13 @@
 /**
- * This schema defines the InstanceCode entity. An `InstanceCode` is a single code value
- * belonging to a named code group (e.g. group `PAYMENT_METHOD`, value `01` = 'Credit Card').
+ * This schema defines the InstanceCode entity. An `InstanceCode` represents one business
+ * instance (업무인스턴스, e.g. 'PAYMENT_METHOD') and embeds the list of code values that
+ * belong to it (e.g. '01' = 'Credit Card', '02' = 'Bank Transfer') - matching the source
+ * DataHub connector's kbInstance model, where one instance groups many code values rather
+ * than one entity per code value.
  */
 export interface InstanceCode {
     /**
-     * Whether this code is currently active.
+     * Whether this instance is currently active.
      */
     active?: boolean;
     /**
@@ -12,21 +15,17 @@ export interface InstanceCode {
      */
     changeDescription?: ChangeDescription;
     /**
-     * Code group identifier this code belongs to. Example: 'PAYMENT_METHOD'.
+     * Business instance identifier (업무인스턴스식별자). Example: 'PAYMENT_METHOD'.
      */
     codeGroup: string;
     /**
-     * Display name of the code group. Example: '결제수단코드'.
+     * Display name of the instance. Example: '결제수단코드'.
      */
     codeGroupName: string;
     /**
-     * Display name for the code value. Example: '결제수단코드 1'.
+     * The code values belonging to this instance.
      */
-    codeName: string;
-    /**
-     * The code value within the group. Example: '01'.
-     */
-    codeValue: string;
+    codes?: InstanceCodeDetail[];
     /**
      * When `true` indicates the entity has been soft deleted.
      */
@@ -56,17 +55,10 @@ export interface InstanceCode {
      */
     incrementalChangeDescription?: ChangeDescription;
     /**
-     * A unique name that identifies this InstanceCode. Example: 'PAYMENT_METHOD_01'.
+     * A unique name that identifies this InstanceCode - the business instance identifier
+     * (업무인스턴스식별자). Example: 'PAYMENT_METHOD'.
      */
     name: string;
-    /**
-     * Date this code was registered, in 'yyyyMMdd' format.
-     */
-    registeredDate?: string;
-    /**
-     * Sort order of this code within its group.
-     */
-    sortOrder?: number;
     /**
      * Last update time corresponding to the new version of the entity in Unix epoch time
      * milliseconds.
@@ -80,6 +72,25 @@ export interface InstanceCode {
      * Metadata version of the entity.
      */
     version?: number;
+}
+
+export interface InstanceCodeDetail {
+    /**
+     * Display name for the code value. Example: 'Credit Card'.
+     */
+    codeName: string;
+    /**
+     * The code value within this instance. Example: '01'.
+     */
+    codeValue: string;
+    /**
+     * Date this code value was registered, in 'yyyyMMdd' format.
+     */
+    registeredDate?: string;
+    /**
+     * Sort order of this code value within the instance.
+     */
+    sortOrder?: number;
 }
 
 /**

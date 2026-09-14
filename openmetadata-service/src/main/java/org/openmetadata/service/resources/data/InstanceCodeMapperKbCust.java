@@ -10,10 +10,7 @@ public class InstanceCodeMapperKbCust implements EntityMapper<InstanceCode, Crea
     return copy(new InstanceCode(), create, user)
         .withCodeGroup(create.getCodeGroup())
         .withCodeGroupName(create.getCodeGroupName())
-        .withCodeValue(create.getCodeValue())
-        .withCodeName(create.getCodeName())
-        .withSortOrder(create.getSortOrder())
-        .withRegisteredDate(create.getRegisteredDate())
+        .withCodes(create.getCodes())
         .withActive(create.getActive() == null ? Boolean.TRUE : create.getActive());
   }
 }

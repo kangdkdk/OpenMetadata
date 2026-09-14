@@ -1,27 +1,25 @@
+import { InstanceCodeDetail } from '../../entity/data/instanceCode-kb-cust';
+
 /**
  * Create InstanceCode entity request
  */
 export interface CreateInstanceCode {
     /**
-     * Whether this code is currently active.
+     * Whether this instance is currently active.
      */
     active?: boolean;
     /**
-     * Code group identifier this code belongs to.
+     * Business instance identifier (업무인스턴스식별자) this InstanceCode represents.
      */
     codeGroup: string;
     /**
-     * Display name of the code group.
+     * Display name of the instance.
      */
     codeGroupName: string;
     /**
-     * Display name for the code value.
+     * The code values belonging to this instance.
      */
-    codeName: string;
-    /**
-     * The code value within the group.
-     */
-    codeValue: string;
+    codes?: InstanceCodeDetail[];
     /**
      * Description of the InstanceCode instance.
      */
@@ -34,12 +32,4 @@ export interface CreateInstanceCode {
      * Name that identifies this InstanceCode.
      */
     name: string;
-    /**
-     * Date this code was registered, in 'yyyyMMdd' format.
-     */
-    registeredDate?: string;
-    /**
-     * Sort order of this code within its group.
-     */
-    sortOrder?: number;
 }

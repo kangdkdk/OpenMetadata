@@ -69,24 +69,29 @@
           }
         }
       },
-      "codeValue": {
-        "type": "keyword"
-      },
-      "codeName": {
-        "type": "text",
-        "fields": {
-          "keyword": {
-            "type": "keyword",
-            "normalizer": "lowercase_normalizer",
-            "ignore_above": 256
+      "codes": {
+        "type": "object",
+        "properties": {
+          "codeValue": {
+            "type": "keyword"
+          },
+          "codeName": {
+            "type": "text",
+            "fields": {
+              "keyword": {
+                "type": "keyword",
+                "normalizer": "lowercase_normalizer",
+                "ignore_above": 256
+              }
+            }
+          },
+          "registeredDate": {
+            "type": "keyword"
+          },
+          "sortOrder": {
+            "type": "integer"
           }
         }
-      },
-      "sortOrder": {
-        "type": "integer"
-      },
-      "registeredDate": {
-        "type": "keyword"
       },
       "active": {
         "type": "boolean"

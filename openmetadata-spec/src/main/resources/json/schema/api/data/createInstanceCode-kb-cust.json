@@ -20,35 +20,26 @@
       "$ref": "../../type/basic.json#/definitions/markdown"
     },
     "codeGroup": {
-      "description": "Code group identifier this code belongs to.",
+      "description": "Business instance identifier (업무인스턴스식별자) this InstanceCode represents.",
       "type": "string"
     },
     "codeGroupName": {
-      "description": "Display name of the code group.",
+      "description": "Display name of the instance.",
       "type": "string"
     },
-    "codeValue": {
-      "description": "The code value within the group.",
-      "type": "string"
-    },
-    "codeName": {
-      "description": "Display name for the code value.",
-      "type": "string"
-    },
-    "sortOrder": {
-      "description": "Sort order of this code within its group.",
-      "type": "integer"
-    },
-    "registeredDate": {
-      "description": "Date this code was registered, in 'yyyyMMdd' format.",
-      "type": "string"
+    "codes": {
+      "description": "The code values belonging to this instance.",
+      "type": "array",
+      "items": {
+        "$ref": "../../entity/data/instanceCode-kb-cust.json#/definitions/instanceCodeDetail"
+      }
     },
     "active": {
-      "description": "Whether this code is currently active.",
+      "description": "Whether this instance is currently active.",
       "type": "boolean",
       "default": true
     }
   },
-  "required": ["name", "codeGroup", "codeGroupName", "codeValue", "codeName"],
+  "required": ["name", "codeGroup", "codeGroupName"],
   "additionalProperties": false
 }
