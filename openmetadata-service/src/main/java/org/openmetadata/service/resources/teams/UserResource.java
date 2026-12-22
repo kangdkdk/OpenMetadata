@@ -120,6 +120,7 @@ import org.openmetadata.schema.type.EntityReference;
 import org.openmetadata.schema.type.Include;
 import org.openmetadata.schema.type.MetadataOperation;
 import org.openmetadata.schema.type.Relationship;
+import org.openmetadata.schema.type.api.BulkOperationResult;
 import org.openmetadata.schema.type.csv.CsvImportResult;
 import org.openmetadata.schema.utils.JsonUtils;
 import org.openmetadata.schema.utils.ResultList;
@@ -185,6 +186,7 @@ public class UserResource extends EntityResource<User, UserRepository> {
   private AuthorizerConfiguration authorizerConfiguration;
   private final AuthenticatorHandler authHandler;
   private boolean isSelfSignUpEnabled = false;
+  private final UserMapperKbCust mapper = new UserMapperKbCust();
   static final String FIELDS =
       "profile,roles,teams,follows,owns,domains,personas,defaultPersona,personaPreferences";
 
@@ -789,6 +791,97 @@ public class UserResource extends EntityResource<User, UserRepository> {
         repository.createOrUpdate(uriInfo, user, securityContext.getUserPrincipal().getName());
     addHref(uriInfo, response.getEntity());
     return response.toResponse();
+  }
+
+  // KB Custom: OpenMetadata core ships PUT /{entityType}/bulk for several entity types via
+  // EntityResource.processBulkRequest, but not users — daily HRIS batches at 20000+ employees
+  // previously had to PUT one user at a time. Admin-only (unlike single-user PUT, which lets a
+  // non-admin update their own record) since processBulkRequest's generic per-item
+  // CREATE/EDIT_ALL authorization doesn't reproduce createOrUpdateUser's special-cased "only an
+  // admin may set isAdmin/isBot" check above — gating the whole endpoint on admin sidesteps that
+  // gap entirely rather than trying to replicate it per item. Bot users go through
+  // createOrUpdateBotUser's own setup (service account provisioning, token issuance) that the
+  // generic bulk path does not reproduce, so they are rejected here rather than silently
+  // mishandled.
+  @PUT
+  @Path("/bulk")
+  @Operation(
+      operationId = "bulkCreateOrUpdateUsers",
+      summary = "Bulk create or update users",
+      description =
+          "Admin-only. Create or update multiple users in a single operation. Bot users "
+              + "(isBot=true) are rejected — use PUT /users for those. Returns a "
+              + "BulkOperationResult with success/failure details for each user.",
+      responses = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Bulk operation results",
+            content =
+                @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = BulkOperationResult.class))),
+        @ApiResponse(responseCode = "400", description = "Bad request")
+      })
+  public Response bulkCreateOrUpdate(
+      @Context UriInfo uriInfo,
+      @Context SecurityContext securityContext,
+      @DefaultValue("false") @QueryParam("async") boolean async,
+      List<CreateUser> createRequests) {
+    authorizer.authorizeAdmin(securityContext);
+    for (CreateUser create : createRequests) {
+      if (Boolean.TRUE.equals(create.getIsBot())) {
+        throw new IllegalArgumentException(
+            "Bot users are not supported via PUT /users/bulk - use PUT /users for a single bot user: "
+                + create.getName());
+      }
+    }
+    return processBulkRequest(uriInfo, securityContext, createRequests, mapper, async);
+  }
+
+  @POST
+  @Path("/impersonate/{name}")
+  @Operation(
+      operationId = "impersonateUserKbCust",
+      summary = "Admin: generate a short-lived impersonation token for a user",
+      description =
+          "Admin-only. Issues a 1-hour JWT scoped to the target user's own permissions so an "
+              + "admin can view/act on their behalf (e.g. for support). Entity changes made with "
+              + "this token are attributed to the target user, with the admin recorded separately "
+              + "in the entity's impersonatedBy field for audit purposes - the change is never "
+              + "attributed to the target user alone. Bot users cannot be impersonated this way.",
+      responses = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Impersonation token",
+            content =
+                @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = JWTAuthMechanism.class))),
+        @ApiResponse(responseCode = "400", description = "Bad request"),
+        @ApiResponse(responseCode = "403", description = "Not an admin")
+      })
+  public Response impersonateUser(
+      @Context SecurityContext securityContext,
+      @Parameter(description = "Employee id (user name) to impersonate") @PathParam("name")
+          String name) {
+    authorizer.authorizeAdmin(securityContext);
+    User target = repository.getByName(null, name, getFields("id,name,email,isBot,isAdmin"));
+    if (Boolean.TRUE.equals(target.getIsBot())) {
+      throw new IllegalArgumentException("Cannot impersonate a bot user: " + name);
+    }
+    String adminName = securityContext.getUserPrincipal().getName();
+    if (adminName.equals(target.getName())) {
+      throw new IllegalArgumentException("Cannot impersonate yourself");
+    }
+    JWTAuthMechanism jwtAuthMechanism =
+        jwtTokenGenerator.generateImpersonationToken(
+            adminName,
+            target.getName(),
+            Set.of(),
+            Boolean.TRUE.equals(target.getIsAdmin()),
+            target.getEmail(),
+            3600L);
+    return Response.status(Response.Status.OK).entity(jwtAuthMechanism).build();
   }
 
   @PUT

@@ -184,6 +184,12 @@ public class JwtFilter implements ContainerRequestFilter {
         }
         impersonatedBy = userName;
         userName = impersonateUser;
+      } else if (claims.containsKey(IMPERSONATED_USER_CLAIM)) {
+        // KB Custom: admin-impersonation tokens (JWTTokenGenerator.generateImpersonationToken)
+        // carry the impersonator's name directly in the token's claims rather than via the
+        // X-Impersonate-User header - userName above already resolved to the target user from
+        // the token's "sub" claim, so just read who is doing the impersonating.
+        impersonatedBy = claims.get(IMPERSONATED_USER_CLAIM).asString();
       }
 
       checkValidationsForToken(claims, tokenFromHeader, tokenKeyId, userName, impersonatedBy);

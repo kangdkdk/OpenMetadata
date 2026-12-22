@@ -168,21 +168,28 @@ public class DefaultAuthorizer implements Authorizer {
   }
 
   public void authorizeImpersonation(SecurityContext securityContext, String targetUser) {
-    String botName = SecurityUtil.getUserName(securityContext);
-    SubjectContext botContext = SubjectContext.getSubjectContext(botName);
+    String impersonatorName = SecurityUtil.getUserName(securityContext);
+    SubjectContext impersonatorContext = SubjectContext.getSubjectContext(impersonatorName);
 
-    if (!botContext.isBot()) {
-      throw new AuthorizationException("Only bot users can impersonate");
+    // KB Custom: admins may impersonate any non-bot user without a per-target policy check -
+    // see checkImpersonationAuthorization for the matching per-request authorization.
+    if (impersonatorContext.isAdmin()) {
+      return;
     }
-    if (!Boolean.TRUE.equals(botContext.user().getAllowImpersonation())) {
-      throw new AuthorizationException("Bot " + botName + " does not have impersonation enabled");
+
+    if (!impersonatorContext.isBot()) {
+      throw new AuthorizationException("Only bot users or admins can impersonate");
+    }
+    if (!Boolean.TRUE.equals(impersonatorContext.user().getAllowImpersonation())) {
+      throw new AuthorizationException(
+          "Bot " + impersonatorName + " does not have impersonation enabled");
     }
 
     OperationContext operationContext =
         new OperationContext(Entity.USER, MetadataOperation.IMPERSONATE);
     ResourceContextInterface resourceContext = new ResourceContext<>(Entity.USER, null, targetUser);
 
-    PolicyEvaluator.hasPermission(botContext, resourceContext, operationContext);
+    PolicyEvaluator.hasPermission(impersonatorContext, resourceContext, operationContext);
   }
 
   /** In 1.2, evaluate policies here instead of just checking the subject */
@@ -243,31 +250,44 @@ public class DefaultAuthorizer implements Authorizer {
   }
 
   private void checkImpersonationAuthorization(SubjectContext subjectContext) {
-    User bot = getImpersonatingBot(subjectContext.impersonatedBy());
+    User impersonator = getImpersonatingUser(subjectContext.impersonatedBy());
 
-    if (!Boolean.TRUE.equals(bot.getIsBot()) || !Boolean.TRUE.equals(bot.getAllowImpersonation())) {
-      LOG.warn(
-          "Impersonation denied: bot={} does not have allowImpersonation enabled", bot.getName());
-      throw new AuthorizationException(
-          "Bot " + bot.getName() + " does not have impersonation enabled");
+    // KB Custom: in addition to bots with allowImpersonation, an admin human user may
+    // impersonate any non-bot user (e.g. to view/act on behalf of an employee for support).
+    // Admins already hold unrestricted permissions, so this grants no additional access beyond
+    // what the admin could already do directly - it only changes whose identity entity updates
+    // are attributed to (see EntityRepository's updatedBy/impersonatedBy handling).
+    if (Boolean.TRUE.equals(impersonator.getIsAdmin())) {
+      return;
     }
 
-    authorizeImpersonationTarget(bot.getName(), subjectContext.user());
+    if (!Boolean.TRUE.equals(impersonator.getIsBot())
+        || !Boolean.TRUE.equals(impersonator.getAllowImpersonation())) {
+      LOG.warn(
+          "Impersonation denied: user={} does not have allowImpersonation enabled",
+          impersonator.getName());
+      throw new AuthorizationException(
+          "User " + impersonator.getName() + " does not have impersonation enabled");
+    }
+
+    authorizeImpersonationTarget(impersonator.getName(), subjectContext.user());
   }
 
-  private User getImpersonatingBot(String botName) {
-    User bot;
+  private User getImpersonatingUser(String userName) {
+    User impersonator;
     try {
-      bot = Entity.getEntityByName(Entity.USER, botName, "id,name,isBot,allowImpersonation", ALL);
+      impersonator =
+          Entity.getEntityByName(
+              Entity.USER, userName, "id,name,isBot,isAdmin,allowImpersonation", ALL);
     } catch (Exception e) {
-      LOG.error("Failed to get bot user: {}", botName, e);
-      throw new AuthorizationException("Bot user not found: " + botName);
+      LOG.error("Failed to get impersonating user: {}", userName, e);
+      throw new AuthorizationException("Impersonating user not found: " + userName);
     }
-    if (bot == null) {
-      LOG.warn("Impersonation denied: bot user {} was not found", botName);
-      throw new AuthorizationException("Bot user not found: " + botName);
+    if (impersonator == null) {
+      LOG.warn("Impersonation denied: user {} was not found", userName);
+      throw new AuthorizationException("Impersonating user not found: " + userName);
     }
-    return bot;
+    return impersonator;
   }
 
   /**

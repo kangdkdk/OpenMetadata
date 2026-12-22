@@ -12,13 +12,13 @@
  */
 
 import {
-  Alert,
-  Badge,
-  Button,
-  Dropdown,
-  InputRef,
-  Tooltip,
-  Typography,
+    Alert,
+    Badge,
+    Button,
+    Dropdown,
+    InputRef,
+    Tooltip,
+    Typography
 } from 'antd';
 import { Header } from 'antd/lib/layout/layout';
 import { AxiosError } from 'axios';
@@ -37,12 +37,12 @@ import { ReactComponent as RefreshIcon } from '../../assets/svg/ic-refresh.svg';
 import { ReactComponent as SidebarCollapsedIcon } from '../../assets/svg/ic-sidebar-collapsed.svg';
 import { ReactComponent as SidebarExpandedIcon } from '../../assets/svg/ic-sidebar-expanded.svg';
 import {
-  DEFAULT_DOMAIN_VALUE,
-  LAST_VERSION_FETCH_TIME_KEY,
-  NOTIFICATION_READ_TIMER,
-  ONE_HOUR_MS,
-  ROUTES,
-  SOCKET_EVENTS,
+    DEFAULT_DOMAIN_VALUE,
+    LAST_VERSION_FETCH_TIME_KEY,
+    NOTIFICATION_READ_TIMER,
+    ONE_HOUR_MS,
+    ROUTES,
+    SOCKET_EVENTS
 } from '../../constants/constants';
 import { GlobalSettingsMenuCategory } from '../../constants/GlobalSettings.constants';
 import { useAsyncDeleteProvider } from '../../context/AsyncDeleteProvider/AsyncDeleteProvider';
@@ -52,6 +52,7 @@ import { useWebSocketConnector } from '../../context/WebSocketProvider/WebSocket
 import { EntityTabs, EntityType } from '../../enums/entity.enum';
 import { EntityReference } from '../../generated/entity/type';
 import { BackgroundJob, JobType } from '../../generated/jobs/backgroundJob';
+import { useAuth } from '../../hooks/authHooks';
 import { useCurrentUserPreferences } from '../../hooks/currentUserStore/useCurrentUserStore';
 import { useApplicationStore } from '../../hooks/useApplicationStore';
 import useCustomLocation from '../../hooks/useCustomLocation/useCustomLocation';
@@ -60,16 +61,16 @@ import { getVersion } from '../../rest/miscAPI';
 import applicationRoutesClass from '../../utils/ApplicationRoutesClassBase';
 import brandClassBase from '../../utils/BrandData/BrandClassBase';
 import {
-  hasNotificationPermission,
-  shouldRequestPermission,
+    hasNotificationPermission,
+    shouldRequestPermission
 } from '../../utils/BrowserNotificationUtils';
 import { getCustomPropertyEntityPathname } from '../../utils/CustomProperty.utils';
 import { getDomainDisplayName } from '../../utils/EntityNameUtils';
 import entityUtilClassBase from '../../utils/EntityUtilClassBase';
 import {
-  getEntityFQN,
-  getEntityType,
-  prepareFeedLink,
+    getEntityFQN,
+    getEntityType,
+    prepareFeedLink
 } from '../../utils/FeedUtils';
 import { languageSelectOptions } from '../../utils/i18next/i18nextUtil';
 import i18n from '../../utils/i18next/LocalUtil';
@@ -85,6 +86,8 @@ import { CSVExportWebsocketResponse } from '../Entity/EntityExportModalProvider/
 import { GlobalSearchBar } from '../GlobalSearchBar/GlobalSearchBar';
 import NotificationBox from '../NotificationBox/NotificationBox.component';
 import { UserProfileIcon } from '../Settings/Users/UserProfileIcon/UserProfileIcon.component';
+import ImpersonationBanner from './ImpersonationBanner-kb-cust';
+import ImpersonationSwitcher from './ImpersonationSwitcher-kb-cust';
 import './nav-bar.less';
 import popupAlertsCardsClassBase from './PopupAlertClassBase';
 
@@ -114,6 +117,7 @@ const NavBar = () => {
     preferences: { isSidebarCollapsed },
     setPreference,
   } = useCurrentUserPreferences();
+  const { isAdminUser } = useAuth();
 
   // Check if current route is home page
   const isHomePage = useMemo(() => {
@@ -453,6 +457,7 @@ const NavBar = () => {
 
   return (
     <>
+      <ImpersonationBanner />
       <Header
         style={
           isDataMarketplacePage
@@ -548,56 +553,61 @@ const NavBar = () => {
                 <DropDownIcon width={12} />
               </Button>
             </Dropdown>
-            <Dropdown
-              destroyPopupOnHide
-              className="cursor-pointer"
-              dropdownRender={() => (
-                <NotificationBox
-                  activeTab={activeTab}
-                  hasMentionNotification={hasMentionNotification}
-                  hasTaskNotification={hasTaskNotification}
-                  onMarkMentionsNotificationRead={
-                    handleMentionsNotificationRead
+            {isAdminUser && <ImpersonationSwitcher />}
+            {isAdminUser && (
+              <Dropdown
+                destroyPopupOnHide
+                className="cursor-pointer"
+                dropdownRender={() => (
+                  <NotificationBox
+                    activeTab={activeTab}
+                    hasMentionNotification={hasMentionNotification}
+                    hasTaskNotification={hasTaskNotification}
+                    onMarkMentionsNotificationRead={
+                      handleMentionsNotificationRead
+                    }
+                    onMarkTaskNotificationRead={handleTaskNotificationRead}
+                    onTabChange={handleActiveTab}
+                  />
+                )}
+                overlayStyle={{
+                  width: '425px',
+                  minHeight: '375px',
+                }}
+                placement="bottomRight"
+                trigger={['click']}
+                onOpenChange={handleBellClick}>
+                <Button
+                  className="flex-center"
+                  icon={
+                    <Badge
+                      dot={hasTaskNotification || hasMentionNotification}
+                      offset={[-3, 3]}>
+                      <IconBell data-testid="task-notifications" width={20} />
+                    </Badge>
                   }
-                  onMarkTaskNotificationRead={handleTaskNotificationRead}
-                  onTabChange={handleActiveTab}
+                  title={t('label.notification-plural')}
+                  type="text"
                 />
-              )}
-              overlayStyle={{
-                width: '425px',
-                minHeight: '375px',
-              }}
-              placement="bottomRight"
-              trigger={['click']}
-              onOpenChange={handleBellClick}>
-              <Button
-                className="flex-center"
-                icon={
-                  <Badge
-                    dot={hasTaskNotification || hasMentionNotification}
-                    offset={[-3, 3]}>
-                    <IconBell data-testid="task-notifications" width={20} />
-                  </Badge>
-                }
-                title={t('label.notification-plural')}
-                type="text"
-              />
-            </Dropdown>
-            <Dropdown
-              menu={{
-                items: getHelpDropdownItems(version),
-              }}
-              overlayStyle={{ width: 175 }}
-              placement="bottomRight"
-              trigger={['click']}>
-              <Button
-                className="flex-center"
-                data-testid="help-icon"
-                icon={<Help width={20} />}
-                title={t('label.need-help')}
-                type="text"
-              />
-            </Dropdown>
+              </Dropdown>
+            )}
+            {isAdminUser && (
+              <Dropdown
+                menu={{
+                  items: getHelpDropdownItems(version),
+                }}
+                overlayStyle={{ width: 175 }}
+                placement="bottomRight"
+                trigger={['click']}>
+                <Button
+                  className="flex-center"
+                  data-testid="help-icon"
+                  icon={<Help width={20} />}
+                  title={t('label.need-help')}
+                  type="text"
+                />
+              </Dropdown>
+            )}
             <UserProfileIcon />
           </div>
         </div>
@@ -616,9 +626,9 @@ const NavBar = () => {
             </Button>
           }
           className="refresh-alert slide-in-top"
-          description="For a seamless experience recommend you to refresh the page"
+          description={t('message.refresh-for-seamless-experience')}
           icon={<RefreshIcon />}
-          message="A new version is available"
+          message={t('message.new-version-available')}
           type="info"
         />
       )}
