@@ -411,6 +411,36 @@ public class TeamResource extends EntityResource<Team, TeamRepository> {
     return createOrUpdate(uriInfo, securityContext, team);
   }
 
+  // KB Custom: OpenMetadata core ships PUT /{entityType}/bulk for several entity types (tables,
+  // charts, dashboards, ...) via EntityResource.processBulkRequest, but not teams — this wires
+  // it up the same way those do, for daily HRIS team-sync batches that previously had to PUT
+  // one team at a time.
+  @PUT
+  @Path("/bulk")
+  @Operation(
+      operationId = "bulkCreateOrUpdateTeams",
+      summary = "Bulk create or update teams",
+      description =
+          "Create or update multiple teams in a single operation. "
+              + "Returns a BulkOperationResult with success/failure details for each team.",
+      responses = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Bulk operation results",
+            content =
+                @Content(
+                    mediaType = "application/json",
+                    schema = @Schema(implementation = BulkOperationResult.class))),
+        @ApiResponse(responseCode = "400", description = "Bad request")
+      })
+  public Response bulkCreateOrUpdate(
+      @Context UriInfo uriInfo,
+      @Context SecurityContext securityContext,
+      @DefaultValue("false") @QueryParam("async") boolean async,
+      List<CreateTeam> createRequests) {
+    return processBulkRequest(uriInfo, securityContext, createRequests, mapper, async);
+  }
+
   @PUT
   @Path("/{name}/assets/add")
   @Operation(
