@@ -11534,7 +11534,23 @@ public abstract class EntityRepository<T extends EntityInterface> {
    * intact without loading every allowed field.
    */
   protected Fields getBulkUpdateInheritanceFields() {
-    Set<String> bulkFields = new HashSet<>(putFields.getFieldList());
+    // KB Custom fix: putFields (e.g. UserRepository.USER_UPDATE_FIELDS, which includes
+    // "authenticationMechanism") is built from a hardcoded string at repository construction
+    // time with no validation against allowedFields - fine for its original callers, which use
+    // it unvalidated. This method instead feeds it into a VALIDATING Fields(allowedFields, ...)
+    // constructor below, which throws IllegalArgumentException("Invalid field name ...") for any
+    // putFields entry not in allowedFields. authenticationMechanism is intentionally excluded
+    // from User's allowedFields (it's a protected field, not generally listable) - reproduced
+    // locally via PUT /users/bulk updating an already-existing user, confirmed 400 "Invalid
+    // field name authenticationMechanism". Filtering the baseline the same way the inheritable-
+    // fields loop below already does fixes it without changing what gets hydrated for any field
+    // that legitimately belongs to allowedFields.
+    Set<String> bulkFields = new HashSet<>();
+    for (String field : putFields.getFieldList()) {
+      if (allowedFields.contains(field)) {
+        bulkFields.add(field);
+      }
+    }
     String inheritableFields = getInheritableFields();
     if (!nullOrEmpty(inheritableFields)) {
       for (String field : inheritableFields.split(",")) {

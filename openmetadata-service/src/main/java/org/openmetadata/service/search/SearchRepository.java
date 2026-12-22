@@ -819,7 +819,8 @@ public class SearchRepository {
         // "..._rebuild_<timestamp>" index from a prior reindex), so getAliases(indexName) below
         // returns every alias on that physical index - including indexName itself. It must stay
         // in the desired set or this would strip the entity's own canonical alias.
-        Set<String> desiredAliases = new HashSet<>(listOrEmpty(indexMapping.getParentAliases(clusterAlias)));
+        Set<String> desiredAliases =
+            new HashSet<>(listOrEmpty(indexMapping.getParentAliases(clusterAlias)));
         desiredAliases.add(indexName);
         String shortAlias = indexMapping.getAlias(clusterAlias);
         if (!nullOrEmpty(shortAlias)) {
@@ -835,7 +836,10 @@ public class SearchRepository {
           Set<String> concreteIndices = searchClient.getIndicesByAlias(indexName);
           for (String concreteIndex : concreteIndices) {
             LOG.info(
-                "Removing stale aliases {} from index {} ({})", staleAliases, concreteIndex, entityType);
+                "Removing stale aliases {} from index {} ({})",
+                staleAliases,
+                concreteIndex,
+                entityType);
             searchClient.removeAliases(concreteIndex, staleAliases);
           }
         }
