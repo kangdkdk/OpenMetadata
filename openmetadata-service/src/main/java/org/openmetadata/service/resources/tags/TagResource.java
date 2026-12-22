@@ -47,6 +47,7 @@ import jakarta.ws.rs.core.UriInfo;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 import org.openmetadata.schema.api.AddTagToAssetsRequest;
@@ -121,6 +122,16 @@ public class TagResource extends EntityResource<Tag, TagRepository> {
     return null;
   }
 
+  // KB Custom: this KB deployment doesn't use OpenMetadata's bundled automated-PII-detection /
+  // profiler-tier / certification-workflow features, so the system classifications those
+  // features depend on are intentionally never seeded. Without this skip list,
+  // EntityRepository#initializeEntity's "create if missing" semantics would silently recreate
+  // them on every server boot even after an admin deletes them - the Explore page's "Governance"
+  // facet counts kept coming back after a PVC wipe because of this. Manually-created
+  // classifications/tags (the tagging feature itself) are unaffected.
+  private static final Set<String> SKIPPED_SEED_CLASSIFICATIONS_KB_CUST =
+      Set.of("Tier", "PII", "PersonalData", "Certification");
+
   @Override
   public void initialize(OpenMetadataApplicationConfig config) throws IOException {
     super.initialize(config);
@@ -131,6 +142,10 @@ public class TagResource extends EntityResource<Tag, TagRepository> {
         EntityRepository.getEntitiesFromSeedData(
             CLASSIFICATION, ".*json/data/tags/.*\\.json$", LoadTags.class);
     for (LoadTags loadTags : loadTagsList) {
+      if (SKIPPED_SEED_CLASSIFICATIONS_KB_CUST.contains(
+          loadTags.getCreateClassification().getName())) {
+        continue;
+      }
       Classification classification =
           classificationMapper.createToEntity(loadTags.getCreateClassification(), ADMIN_USER_NAME);
       classificationRepository.initializeEntity(classification);
