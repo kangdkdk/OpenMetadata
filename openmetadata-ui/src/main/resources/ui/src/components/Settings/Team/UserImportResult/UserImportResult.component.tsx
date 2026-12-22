@@ -113,18 +113,6 @@ export const UserImportResult = ({
         },
       },
       {
-        title: t('label.email'),
-        dataIndex: 'email*',
-        key: 'email',
-        render: (value: string) => {
-          return (
-            <Typography.Paragraph style={{ width: 200 }}>
-              {value || '--'}
-            </Typography.Paragraph>
-          );
-        },
-      },
-      {
         title: t('label.timezone'),
         dataIndex: 'timezone',
         key: 'timezone',

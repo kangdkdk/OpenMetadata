@@ -32,7 +32,7 @@ export const getTabs = (
     },
     users: {
       name: i18n.t('label.user-plural'),
-      count: currentTeam.users?.length ?? 0,
+      count: currentTeam.users?.length ?? currentTeam.userCount ?? 0,
       key: TeamsPageTab.USERS,
     },
     assets: {

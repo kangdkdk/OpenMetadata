@@ -10,13 +10,9 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-import {
-  CheckOutlined,
-  CloseOutlined,
-  InfoCircleOutlined,
-} from '@ant-design/icons';
+import { InfoCircleOutlined } from '@ant-design/icons';
 import { Typography } from '@openmetadata/ui-core-components';
-import { Button, Divider, Form, Input, Space, Tooltip } from 'antd';
+import { Button, Divider, Space, Tooltip } from 'antd';
 import { AxiosError } from 'axios';
 import { isEmpty, last } from 'lodash';
 import { useCallback, useMemo, useState } from 'react';
@@ -27,9 +23,7 @@ import {
   DE_ACTIVE_COLOR,
   GRAYED_OUT_COLOR,
   ICON_DIMENSION,
-  NO_DATA_PLACEHOLDER,
 } from '../../../../../constants/constants';
-import { EMAIL_REG_EX } from '../../../../../constants/regex.constants';
 import { EntityType } from '../../../../../enums/entity.enum';
 import { Operation } from '../../../../../generated/entity/policies/policy';
 import { Team, TeamType } from '../../../../../generated/entity/teams/team';
@@ -61,14 +55,12 @@ const TeamsInfo = ({
   isTeamDeleted,
 }: TeamsInfoProps) => {
   const { t } = useTranslation();
-  const [isEmailEdit, setIsEmailEdit] = useState<boolean>(false);
   const [showTypeSelector, setShowTypeSelector] = useState(false);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
 
   const { currentUser } = useApplicationStore();
   const { entityRules } = useEntityRules(EntityType.TEAM);
 
-  const { email, owners, teamType, id, fullyQualifiedName } = useMemo(
+  const { owners, teamType, id, fullyQualifiedName } = useMemo(
     () => currentTeam,
     [currentTeam]
   );
@@ -93,21 +85,6 @@ const TeamsInfo = ({
       (entityPermissions.EditAll || isUserPartOfCurrentTeam) && !isTeamDeleted,
     [entityPermissions, isUserPartOfCurrentTeam, isTeamDeleted]
   );
-
-  const onEmailSave = async (data: { email: string }) => {
-    if (currentTeam) {
-      setIsLoading(true);
-
-      const updatedData: Team = {
-        ...currentTeam,
-        email: isEmpty(data.email) ? undefined : data.email,
-      };
-
-      await updateTeamHandler(updatedData);
-      setIsLoading(false);
-    }
-    setIsEmailEdit(false);
-  };
 
   const updateOwner = useCallback(
     async (owners?: EntityReference[]) => {
@@ -171,103 +148,7 @@ const TeamsInfo = ({
     [currentTeam, updateTeamHandler]
   );
 
-  const emailRender = useMemo(
-    () => (
-      <Space align="start" className="d-flex flex-col gap-2">
-        <div className="d-flex gap-1">
-          <Typography className="text-primary" weight="medium">{`${t(
-            'label.email'
-          )}`}</Typography>
-          {hasEditPermission && (
-            <Tooltip
-              title={t('label.edit-entity', {
-                entity: t('label.email'),
-              })}>
-              <Button
-                className="flex-center teams-info-email-edit-button p-0"
-                data-testid="edit-email"
-                icon={
-                  <EditIcon
-                    color={DE_ACTIVE_COLOR}
-                    {...ICON_DIMENSION}
-                    width="12px"
-                  />
-                }
-                size="small"
-                type="text"
-                onClick={(e) => {
-                  // Used to stop click propagation event to parent TeamDetailV1 collapsible panel
-                  e.stopPropagation();
-                  setIsEmailEdit(true);
-                }}
-              />
-            </Tooltip>
-          )}
-        </div>
-        {isEmailEdit ? (
-          <Form
-            initialValues={{ email }}
-            //  Used onClick stop click propagation event anywhere in the form to parent
-            //  TeamsDetailV1 collapsible panel
-            onClick={(e) => e.stopPropagation()}
-            onFinish={onEmailSave}>
-            <Space align="baseline">
-              <Form.Item
-                className="m-b-0"
-                name="email"
-                rules={[
-                  {
-                    pattern: EMAIL_REG_EX,
-                    type: 'email',
-                    message: t('message.field-text-is-invalid', {
-                      fieldText: t('label.email'),
-                    }),
-                  },
-                ]}>
-                <Input
-                  className="w-48"
-                  data-testid="email-input"
-                  placeholder={t('label.enter-entity', {
-                    entity: t('label.email-lowercase'),
-                  })}
-                />
-              </Form.Item>
-              <Space size={4}>
-                <Button
-                  className="h-8 p-x-xss"
-                  data-testid="cancel-edit-email"
-                  disabled={isLoading}
-                  size="small"
-                  type="primary"
-                  onClick={() => setIsEmailEdit(false)}>
-                  <CloseOutlined />
-                </Button>
-                <Button
-                  className="h-8 p-x-xss"
-                  data-testid="save-edit-email"
-                  htmlType="submit"
-                  loading={isLoading}
-                  size="small"
-                  type="primary">
-                  <CheckOutlined />
-                </Button>
-              </Space>
-            </Space>
-          </Form>
-        ) : (
-          <Space align="center">
-            <Typography
-              className="text-grey-700"
-              data-testid="email-value"
-              weight="medium">
-              {email ?? NO_DATA_PLACEHOLDER}
-            </Typography>
-          </Space>
-        )}
-      </Space>
-    ),
-    [email, isEmailEdit, hasEditPermission, isLoading]
-  );
+  const emailRender = null;
 
   const teamTypeElement = useMemo(() => {
     if (teamType === TeamType.Organization) {

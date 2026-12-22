@@ -17,6 +17,7 @@ import {
   Button,
   Col,
   Modal,
+  Radio,
   Row,
   Space,
   Switch,
@@ -107,6 +108,8 @@ import {
 } from './TeamDetailsV1.interface';
 import { getTabs } from './TeamDetailsV1.utils';
 import TeamHierarchy from './TeamHierarchy';
+import TeamMap from './TeamMap-kb-cust';
+import TeamOrgChart from './TeamOrgChart-kb-cust';
 import './teams.less';
 import TeamsHeadingLabel from './TeamsHeaderSection/TeamsHeadingLabel.component';
 import TeamsInfo from './TeamsHeaderSection/TeamsInfo.component';
@@ -223,7 +226,7 @@ const TeamDetailsV1 = ({
    */
   const deleteUserHandler = useCallback(
     (id: string, leave = false) => {
-      const user = [...(currentTeam?.users as Array<UserTeams>)].find(
+      const user = [...((currentTeam?.users ?? []) as Array<UserTeams>)].find(
         (u) => u.id === id
       );
       setDeletingUser({ user, state: true, leave });
@@ -626,6 +629,18 @@ const TeamDetailsV1 = ({
     [handleAddTeam]
   );
 
+  const [teamsViewMode, setTeamsViewModeState] = useState<
+    'list' | 'chart' | 'map'
+  >(() => {
+    const stored = sessionStorage.getItem('teamsViewMode');
+
+    return stored === 'chart' || stored === 'map' ? stored : 'list';
+  });
+  const setTeamsViewMode = (mode: 'list' | 'chart' | 'map') => {
+    setTeamsViewModeState(mode);
+    sessionStorage.setItem('teamsViewMode', mode);
+  };
+
   const teamsTableRender = useMemo(() => {
     let addTeamButtonTitle = entityPermissions.Create
       ? t('label.add-entity', { entity: t('label.team') })
@@ -677,24 +692,46 @@ const TeamDetailsV1 = ({
         </Tooltip>
       </ErrorPlaceHolder>
     ) : (
-      <TeamHierarchy
-        createTeamPermission={entityPermissions.Create}
-        currentTeam={currentTeam}
-        data={childTeamList}
-        handleAddTeamButtonClick={handleAddTeamButtonClick}
-        handleTeamSearch={handleTeamSearch}
-        isFetchingAllTeamAdvancedDetails={isFetchingAllTeamAdvancedDetails}
-        isSearchLoading={isSearchLoading}
-        isTeamBasicDataLoading={isTeamBasicDataLoading}
-        isTeamDeleted={isTeamDeleted}
-        searchTerm={searchTerm}
-        showDeletedTeam={showDeletedTeam}
-        teamAssetCounts={teamAssetCounts}
-        onShowDeletedTeamChange={onShowDeletedTeamChange}
-        onTeamExpand={onTeamExpand}
-      />
+      <>
+        <Radio.Group
+          className="m-b-sm"
+          data-testid="teams-view-mode"
+          optionType="button"
+          value={teamsViewMode}
+          onChange={(e) => setTeamsViewMode(e.target.value)}>
+          <Radio.Button value="list">{t('label.list')}</Radio.Button>
+          <Radio.Button value="chart">{t('label.hierarchy')}</Radio.Button>
+          <Radio.Button value="map">{t('label.map')}</Radio.Button>
+        </Radio.Group>
+        {teamsViewMode === 'chart' ? (
+          <TeamOrgChart
+            rootTeam={currentTeam}
+            showDeletedTeam={showDeletedTeam}
+          />
+        ) : teamsViewMode === 'map' ? (
+          <TeamMap rootTeam={currentTeam} showDeletedTeam={showDeletedTeam} />
+        ) : (
+          <TeamHierarchy
+            createTeamPermission={entityPermissions.Create}
+            currentTeam={currentTeam}
+            data={childTeamList}
+            handleAddTeamButtonClick={handleAddTeamButtonClick}
+            handleTeamSearch={handleTeamSearch}
+            isFetchingAllTeamAdvancedDetails={isFetchingAllTeamAdvancedDetails}
+            isSearchLoading={isSearchLoading}
+            isTeamBasicDataLoading={isTeamBasicDataLoading}
+            isTeamDeleted={isTeamDeleted}
+            searchTerm={searchTerm}
+            showDeletedTeam={showDeletedTeam}
+            teamAssetCounts={teamAssetCounts}
+            onShowDeletedTeamChange={onShowDeletedTeamChange}
+            onTeamExpand={onTeamExpand}
+          />
+        )}
+      </>
     );
   }, [
+    teamsViewMode,
     searchTerm,
     isTeamDeleted,
     currentTeam,

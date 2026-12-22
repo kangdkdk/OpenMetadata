@@ -18,7 +18,7 @@ import { ReactComponent as ChangePassword } from '../../assets/svg/ic-change-pw.
 import { ReactComponent as MenuDots } from '../../assets/svg/ic-menu-dots.svg';
 import { ReactComponent as DeleteIcon } from '../../assets/svg/ic-trash.svg';
 import { User } from '../../generated/entity/teams/user';
-import { getUserOnlineStatus, isMaskedEmail } from '../../utils/Users.util';
+import { getUserOnlineStatus } from '../../utils/Users.util';
 
 import Icon from '@ant-design/icons';
 import { AxiosError } from 'axios';
@@ -119,17 +119,7 @@ const ProfileSectionUserDetailsCard = ({
       setIsLoading(false);
     }
   };
-  const userEmailRender = useMemo(
-    () =>
-      !isMaskedEmail(userData.email) && (
-        <Typography.Paragraph
-          className="m-b-0 profile-details-email"
-          data-testid="user-email-value">
-          {userData.email}
-        </Typography.Paragraph>
-      ),
-    [userData.email]
-  );
+  const userEmailRender = useMemo(() => null, []);
 
   const positionAndLevel = useMemo(() => {
     const extension = userData.extension as Record<string, string> | undefined;
