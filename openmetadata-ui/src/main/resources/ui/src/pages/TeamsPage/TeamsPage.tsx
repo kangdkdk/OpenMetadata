@@ -161,8 +161,6 @@ const TeamsPage = () => {
         fields: [
           TabSpecificField.USER_COUNT,
           TabSpecificField.CHILDREN_COUNT,
-          TabSpecificField.OWNS,
-          TabSpecificField.PARENTS,
           TabSpecificField.DEFAULT_PERSONA,
         ],
       });
@@ -242,9 +240,13 @@ const TeamsPage = () => {
   const fetchTeamBasicDetails = async (name: string, loadPage = false) => {
     setIsPageLoading(loadPage);
     try {
+      // userCount is intentionally not requested here - it's a recursive,
+      // whole-subtree computation on the server (walks every descendant team),
+      // and fetchTeamAdvancedDetails below already fetches and merges it a
+      // moment later. Requesting it here too meant every team page open paid
+      // for that expensive computation twice.
       const data = await getTeamByName(name, {
         fields: [
-          TabSpecificField.USER_COUNT,
           TabSpecificField.PARENTS,
           TabSpecificField.PROFILE,
           TabSpecificField.OWNERS,
@@ -270,7 +272,6 @@ const TeamsPage = () => {
       try {
         const data = await getTeamByName(name, {
           fields: [
-            TabSpecificField.USERS,
             TabSpecificField.USER_COUNT,
             TabSpecificField.DEFAULT_ROLES,
             TabSpecificField.DEFAULT_PERSONA,
@@ -280,6 +281,20 @@ const TeamsPage = () => {
           ],
           include: Include.All,
         });
+
+        // The full member list is only needed where members can be added or
+        // removed (Group teams) - the add flow replaces the whole membership
+        // with the selection, seeded from this list. Organization/department
+        // teams can hold tens of thousands of users, and their Users tab
+        // pages through members itself, so pulling every member reference on
+        // each open was the main cause of the Teams page loading slowly.
+        if (data.teamType === TeamType.Group) {
+          const withUsers = await getTeamByName(name, {
+            fields: [TabSpecificField.USERS],
+            include: Include.All,
+          });
+          data.users = withUsers.users;
+        }
 
         setSelectedTeam((prev) => ({ ...prev, ...data }));
         fetchAssets(data);

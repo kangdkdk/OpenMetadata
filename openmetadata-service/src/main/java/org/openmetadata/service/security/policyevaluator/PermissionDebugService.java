@@ -1,9 +1,11 @@
 package org.openmetadata.service.security.policyevaluator;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -36,6 +38,18 @@ public class PermissionDebugService {
   private final TeamRepository teamRepository;
   private final RoleRepository roleRepository;
   private final PolicyRepository policyRepository;
+
+  // KB Custom perf fix: a deep/wide team hierarchy (common for a bank's branch/region/division
+  // org chart) causes processTeamHierarchy to revisit the same ancestor teams, their default
+  // roles, and those roles' policies many times over - each a separate "fields=*" DB round trip.
+  // Caching every entity fetched during a single debug call, and skipping a team whose hierarchy
+  // was already walked, turns that from O(paths through the org chart) DB calls into O(unique
+  // teams/roles/policies actually involved) - which is what made this debug endpoint take a very
+  // long time (or effectively hang) for users in deep team hierarchies.
+  private final Map<UUID, Team> teamCache = new HashMap<>();
+  private final Map<UUID, Role> roleCache = new HashMap<>();
+  private final Map<UUID, Policy> policyCache = new HashMap<>();
+  private final Set<UUID> processedTeamHierarchies = new HashSet<>();
 
   public PermissionDebugService() {
     this.userRepository = (UserRepository) Entity.getEntityRepository(Entity.USER);
@@ -74,15 +88,14 @@ public class PermissionDebugService {
     }
 
     for (EntityReference roleRef : user.getRoles()) {
-      Role role = roleRepository.get(null, roleRef.getId(), roleRepository.getFields("*"));
+      Role role = getCachedRole(roleRef.getId());
       DirectRolePermission directRole = new DirectRolePermission();
       directRole.setRole(role.getEntityReference());
 
       // Get policies for this role
       if (role.getPolicies() != null) {
         for (EntityReference policyRef : role.getPolicies()) {
-          Policy policy =
-              policyRepository.get(null, policyRef.getId(), policyRepository.getFields("*"));
+          Policy policy = getCachedPolicy(policyRef.getId());
           PolicyInfo policyInfo = convertPolicyToInfo(policy);
           directRole.getPolicies().add(policyInfo);
         }
@@ -98,12 +111,19 @@ public class PermissionDebugService {
     }
 
     for (EntityReference teamRef : user.getTeams()) {
-      Team team = teamRepository.get(null, teamRef.getId(), teamRepository.getFields("*"));
+      Team team = getCachedTeam(teamRef.getId());
       processTeamHierarchy(team, debugInfo, 0);
     }
   }
 
   private void processTeamHierarchy(Team team, PermissionDebugInfo debugInfo, int level) {
+    if (!processedTeamHierarchies.add(team.getId())) {
+      // Already walked this team's own permissions and its ancestors in this debug call -
+      // shared ancestors (e.g. multiple branches under the same division) would otherwise be
+      // re-fetched and re-added as duplicate entries for every path that reaches them.
+      return;
+    }
+
     TeamPermission teamPermission = new TeamPermission();
     teamPermission.setTeam(team.getEntityReference());
     teamPermission.setTeamType(team.getTeamType().value());
@@ -117,7 +137,7 @@ public class PermissionDebugService {
       if (currentTeam.getParents() != null && !currentTeam.getParents().isEmpty()) {
         // Get the first parent (assuming single parent for simplicity)
         EntityReference parentRef = currentTeam.getParents().get(0);
-        currentTeam = teamRepository.get(null, parentRef.getId(), teamRepository.getFields("*"));
+        currentTeam = getCachedTeam(parentRef.getId());
       } else {
         currentTeam = null;
       }
@@ -127,7 +147,7 @@ public class PermissionDebugService {
     // Process team's default roles
     if (team.getDefaultRoles() != null) {
       for (EntityReference roleRef : team.getDefaultRoles()) {
-        Role role = roleRepository.get(null, roleRef.getId(), roleRepository.getFields("*"));
+        Role role = getCachedRole(roleRef.getId());
         RolePermission rolePermission = new RolePermission();
         rolePermission.setRole(role.getEntityReference());
         rolePermission.setInheritedFrom(team.getName());
@@ -136,8 +156,7 @@ public class PermissionDebugService {
         // Get policies for this role
         if (role.getPolicies() != null) {
           for (EntityReference policyRef : role.getPolicies()) {
-            Policy policy =
-                policyRepository.get(null, policyRef.getId(), policyRepository.getFields("*"));
+            Policy policy = getCachedPolicy(policyRef.getId());
             PolicyInfo policyInfo = convertPolicyToInfo(policy);
             rolePermission.getPolicies().add(policyInfo);
           }
@@ -150,8 +169,7 @@ public class PermissionDebugService {
     // Process team's direct policies
     if (team.getPolicies() != null) {
       for (EntityReference policyRef : team.getPolicies()) {
-        Policy policy =
-            policyRepository.get(null, policyRef.getId(), policyRepository.getFields("*"));
+        Policy policy = getCachedPolicy(policyRef.getId());
         PolicyInfo policyInfo = convertPolicyToInfo(policy);
         teamPermission.getDirectPolicies().add(policyInfo);
       }
@@ -162,8 +180,7 @@ public class PermissionDebugService {
     // Process parent teams
     if (team.getParents() != null && !team.getParents().isEmpty()) {
       for (EntityReference parentRef : team.getParents()) {
-        Team parentTeam =
-            teamRepository.get(null, parentRef.getId(), teamRepository.getFields("*"));
+        Team parentTeam = getCachedTeam(parentRef.getId());
         processTeamHierarchy(parentTeam, debugInfo, level + 1);
       }
     }
@@ -188,6 +205,21 @@ public class PermissionDebugService {
         debugInfo.getInheritedPermissions().add(domainPermission);
       }
     }
+  }
+
+  private Team getCachedTeam(UUID id) {
+    return teamCache.computeIfAbsent(
+        id, teamId -> teamRepository.get(null, teamId, teamRepository.getFields("*")));
+  }
+
+  private Role getCachedRole(UUID id) {
+    return roleCache.computeIfAbsent(
+        id, roleId -> roleRepository.get(null, roleId, roleRepository.getFields("*")));
+  }
+
+  private Policy getCachedPolicy(UUID id) {
+    return policyCache.computeIfAbsent(
+        id, policyId -> policyRepository.get(null, policyId, policyRepository.getFields("*")));
   }
 
   private PolicyInfo convertPolicyToInfo(Policy policy) {

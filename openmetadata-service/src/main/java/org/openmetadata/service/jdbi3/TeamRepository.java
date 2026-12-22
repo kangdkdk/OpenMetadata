@@ -93,7 +93,6 @@ import org.openmetadata.schema.utils.ResultList;
 import org.openmetadata.service.Entity;
 import org.openmetadata.service.exception.CatalogExceptionMessage;
 import org.openmetadata.service.exception.EntityNotFoundException;
-import org.openmetadata.service.jdbi3.CollectionDAO.EntityRelationshipRecord;
 import org.openmetadata.service.resources.feeds.FeedUtil;
 import org.openmetadata.service.resources.teams.TeamResource;
 import org.openmetadata.service.search.DefaultInheritedFieldEntitySearch;
@@ -347,13 +346,7 @@ public class TeamRepository extends EntityRepository<Team> {
     }
 
     for (Team team : teams) {
-      List<String> userIds = new ArrayList<>();
-      List<EntityRelationshipRecord> userRecordList = getUsersRelationshipRecords(team.getId());
-      for (EntityRelationshipRecord userRecord : userRecordList) {
-        userIds.add(userRecord.getId().toString());
-      }
-      Set<String> userIdsSet = new HashSet<>(userIds);
-      team.setUserCount(userIdsSet.size());
+      team.setUserCount(getUserCount(team.getId()));
     }
   }
 
@@ -753,26 +746,48 @@ public class TeamRepository extends EntityRepository<Team> {
     return findTo(team.getId(), TEAM, Relationship.HAS, Entity.USER);
   }
 
-  private List<EntityRelationshipRecord> getUsersRelationshipRecords(UUID teamId) {
-    List<EntityRelationshipRecord> userRecord =
-        findToRecords(teamId, TEAM, Relationship.HAS, Entity.USER);
-    List<EntityReference> children = getChildren(teamId);
-    for (EntityReference child : children) {
-      userRecord.addAll(getUsersRelationshipRecords(child.getId()));
-    }
-    return userRecord;
-  }
-
+  // KB Custom perf fix: the previous implementation walked the full descendant subtree one team
+  // at a time (one relationship query per team, recursively) to compute this count - on a deep,
+  // wide org chart (bank branches/regions/divisions) a single team page open could issue
+  // thousands of sequential DB round trips. This BFS batches each hierarchy level's children
+  // lookup and the final user lookup into one query per level instead of one per team, turning
+  // O(descendant teams) DB calls into O(hierarchy depth).
   private Integer getUserCount(UUID teamId) {
-    List<String> userIds = new ArrayList<>();
-    List<EntityRelationshipRecord> userRecordList = getUsersRelationshipRecords(teamId);
-    for (EntityRelationshipRecord userRecord : userRecordList) {
-      userIds.add(userRecord.getId().toString());
+    Set<UUID> allTeamIds = new HashSet<>();
+    allTeamIds.add(teamId);
+
+    List<UUID> currentLevel =
+        getChildren(teamId).stream().map(EntityReference::getId).toList();
+    allTeamIds.addAll(currentLevel);
+
+    while (!currentLevel.isEmpty()) {
+      List<String> currentLevelIds = currentLevel.stream().map(UUID::toString).toList();
+      List<CollectionDAO.EntityRelationshipObject> childRecords =
+          daoCollection
+              .relationshipDAO()
+              .findToBatch(currentLevelIds, Relationship.PARENT_OF.ordinal(), TEAM, TEAM);
+
+      List<UUID> nextLevel = new ArrayList<>();
+      for (CollectionDAO.EntityRelationshipObject record : childRecords) {
+        UUID childId = UUID.fromString(record.getToId());
+        if (allTeamIds.add(childId)) {
+          nextLevel.add(childId);
+        }
+      }
+      currentLevel = nextLevel;
     }
-    Set<String> userIdsSet = new HashSet<>(userIds);
-    userIds.clear();
-    userIds.addAll(userIdsSet);
-    return userIds.size();
+
+    List<String> allTeamIdStrings = allTeamIds.stream().map(UUID::toString).toList();
+    List<CollectionDAO.EntityRelationshipObject> userRecords =
+        daoCollection
+            .relationshipDAO()
+            .findToBatch(allTeamIdStrings, Relationship.HAS.ordinal(), TEAM, Entity.USER);
+
+    Set<String> uniqueUserIds = new HashSet<>();
+    for (CollectionDAO.EntityRelationshipObject record : userRecords) {
+      uniqueUserIds.add(record.getToId());
+    }
+    return uniqueUserIds.size();
   }
 
   private List<EntityReference> getOwns(Team team) {
