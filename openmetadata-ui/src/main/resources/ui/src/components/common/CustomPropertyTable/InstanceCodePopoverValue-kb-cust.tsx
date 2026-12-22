@@ -10,14 +10,15 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-import { Popover, Skeleton, Typography } from 'antd';
+import { Typography } from 'antd';
 import { AxiosError } from 'axios';
 import { FC, useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useNavigate } from 'react-router-dom';
 import { InstanceCode } from '../../../generated/entity/data/instanceCode-kb-cust';
 import { EntityReference } from '../../../generated/entity/type';
 import { getInstanceCodeById } from '../../../rest/instanceCodeAPI-kb-cust';
 import { getEntityName } from '../../../utils/EntityNameUtils';
+import { getInstanceCodeGroupPath } from '../../../utils/RouterUtils';
 import { showErrorToast } from '../../../utils/ToastUtils';
 
 interface InstanceCodePopoverValueProps {
@@ -27,67 +28,34 @@ interface InstanceCodePopoverValueProps {
 const InstanceCodePopoverValue: FC<InstanceCodePopoverValueProps> = ({
   item,
 }) => {
-  const { t } = useTranslation();
+  const navigate = useNavigate();
   const [instanceCode, setInstanceCode] = useState<InstanceCode>();
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (!item.id) {
-      setIsLoading(false);
-
       return;
     }
-    setIsLoading(true);
     getInstanceCodeById(item.id)
       .then(setInstanceCode)
-      .catch((error) => showErrorToast(error as AxiosError))
-      .finally(() => setIsLoading(false));
+      .catch((error) => showErrorToast(error as AxiosError));
   }, [item.id]);
 
   const triggerLabel = instanceCode ? getEntityName(instanceCode) : item.id;
 
-  const popoverContent = isLoading ? (
-    <Skeleton active paragraph={{ rows: 2 }} title={false} />
-  ) : (
-    <div className="d-flex flex-column gap-1" style={{ minWidth: 220 }}>
-      <div className="d-flex justify-between">
-        <Typography.Text type="secondary">
-          {t('label.code-group-kb-cust')}
-        </Typography.Text>
-        <Typography.Text>{instanceCode?.codeGroupName}</Typography.Text>
-      </div>
-      {instanceCode?.codes && instanceCode.codes.length > 0 && (
-        <div className="d-flex flex-column">
-          <Typography.Text type="secondary">
-            {t('label.code-value-plural-kb-cust')}
-          </Typography.Text>
-          {instanceCode.codes.map((code) => (
-            <Typography.Text key={code.codeValue}>
-              {code.codeValue} - {code.codeName}
-            </Typography.Text>
-          ))}
-        </div>
-      )}
-      {instanceCode?.description && (
-        <div className="d-flex flex-column">
-          <Typography.Text type="secondary">
-            {t('label.description')}
-          </Typography.Text>
-          <Typography.Text>{instanceCode.description}</Typography.Text>
-        </div>
-      )}
-    </div>
-  );
+  const handleClick = () => {
+    if (instanceCode?.name) {
+      navigate(getInstanceCodeGroupPath(instanceCode.name));
+    }
+  };
 
   return (
-    <Popover content={popoverContent} title={triggerLabel} trigger="hover">
-      <Typography.Text
-        className="cursor-pointer text-primary truncate w-max-full"
-        data-testid="instance-code-popover-trigger"
-        ellipsis={{ tooltip: false }}>
-        {triggerLabel}
-      </Typography.Text>
-    </Popover>
+    <Typography.Text
+      className="cursor-pointer text-primary truncate w-max-full"
+      data-testid="instance-code-popover-trigger"
+      ellipsis={{ tooltip: false }}
+      onClick={handleClick}>
+      {triggerLabel}
+    </Typography.Text>
   );
 };
 

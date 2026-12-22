@@ -80,7 +80,7 @@ const DatasetInfoPanel: FC<DatasetInfoPanelProps> = ({ table }) => {
               {getValue('serverNameKbCust')}
             </InfoField>
             <InfoField label={t('label.server-code-kb-cust')}>
-              {getValue('serverCodeKbCust')}
+              {extension.serverCodeKbCust ?? table.service?.name ?? NO_DATA_PLACEHOLDER}
             </InfoField>
             <InfoField label={t('label.dataset-schema-kb-cust')}>
               {getValue('datasetSchemaKbCust')}

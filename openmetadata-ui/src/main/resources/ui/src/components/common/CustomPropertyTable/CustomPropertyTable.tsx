@@ -45,6 +45,10 @@ import {
 } from './CustomPropertyTable.interface';
 import { PropertyValue } from './PropertyValue';
 
+// Shown through a dedicated modal on the table Schema tab instead - a raw
+// JSON string in this generic properties list/panel isn't readable.
+const HIDDEN_CUSTOM_PROPERTY_NAMES = ['changeHistoryKbCust'];
+
 export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
   entityType,
   hasEditAccess,
@@ -107,8 +111,17 @@ export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
     return { extensionObject: entityDetails?.extension };
   }, [isVersionView, entityDetails?.extension]);
 
+  const visibleCustomProperties = useMemo(
+    () =>
+      (entityTypeDetail.customProperties ?? []).filter(
+        (property) =>
+          !HIDDEN_CUSTOM_PROPERTY_NAMES.includes(property.name ?? '')
+      ),
+    [entityTypeDetail.customProperties]
+  );
+
   const viewAllBtn = useMemo(() => {
-    const customProp = entityTypeDetail.customProperties ?? [];
+    const customProp = visibleCustomProperties;
 
     if (
       maxDataCap &&
@@ -129,15 +142,10 @@ export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
     }
 
     return null;
-  }, [
-    entityTypeDetail.customProperties,
-    entityType,
-    entityDetails,
-    maxDataCap,
-  ]);
+  }, [visibleCustomProperties, entityType, entityDetails, maxDataCap]);
 
   const { dataSource, dataSourceColumns } = useMemo(() => {
-    const customProperties = entityTypeDetail?.customProperties ?? [];
+    const customProperties = visibleCustomProperties;
 
     const dataSource = Array.isArray(customProperties)
       ? customProperties.slice(0, maxDataCap)
@@ -150,20 +158,20 @@ export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
     );
 
     return { dataSource, dataSourceColumns: columns };
-  }, [maxDataCap, entityTypeDetail?.customProperties]);
+  }, [maxDataCap, visibleCustomProperties]);
 
   useEffect(() => {
     if (
       isRenderedInRightPanel &&
       !entityTypeDetailLoading &&
-      isEmpty(entityTypeDetail.customProperties) &&
+      isEmpty(visibleCustomProperties) &&
       isUndefined(entityDetails?.extension)
     ) {
       filterWidgets?.([DetailPageWidgetKeys.CUSTOM_PROPERTIES]);
     }
   }, [
     isRenderedInRightPanel,
-    entityTypeDetail.customProperties,
+    visibleCustomProperties,
     entityTypeDetailLoading,
   ]);
 
@@ -206,7 +214,7 @@ export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
   }
 
   if (
-    isEmpty(entityTypeDetail.customProperties) &&
+    isEmpty(visibleCustomProperties) &&
     isUndefined(entityDetails?.extension) &&
     // in case of right panel, we don't want to show the placeholder
     !isRenderedInRightPanel
@@ -274,7 +282,7 @@ export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
       </div>
     );
 
-    if (isEmpty(entityTypeDetail.customProperties)) {
+    if (isEmpty(visibleCustomProperties)) {
       // Noting should be shown in case of no properties
       return null;
     }
@@ -290,7 +298,7 @@ export const CustomPropertyTable = <T extends ExtentionEntitiesKeys>({
     );
   }
 
-  if (isEmpty(entityTypeDetail.customProperties)) {
+  if (isEmpty(visibleCustomProperties)) {
     return null;
   }
 

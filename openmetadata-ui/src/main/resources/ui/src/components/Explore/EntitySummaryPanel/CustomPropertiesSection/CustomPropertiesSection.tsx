@@ -27,6 +27,10 @@ import { ExtensionDataProps } from '../../../Modals/ModalWithCustomProperty/Moda
 import { CustomPropertiesSectionProps } from './CustomPropertiesSection.interface';
 import './CustomPropertiesSection.less';
 
+// Shown through dedicated UI instead (the change-history modal on the table
+// Schema tab) - a raw JSON string in this side panel isn't readable.
+const HIDDEN_CUSTOM_PROPERTY_NAMES = ['changeHistoryKbCust'];
+
 const CustomPropertiesSection = ({
   entityData,
   entityTypeDetail,
@@ -39,7 +43,10 @@ const CustomPropertiesSection = ({
   const { t } = useTranslation();
   const [searchText, setSearchText] = useState<string>('');
 
-  const customProperties = entityTypeDetail?.customProperties || [];
+  const customProperties = (entityTypeDetail?.customProperties || []).filter(
+    (property: CustomProperty) =>
+      !HIDDEN_CUSTOM_PROPERTY_NAMES.includes(property.name ?? '')
+  );
   const extensionData = (entityData?.extension || {}) as ExtensionDataProps;
 
   const filteredProperties = useMemo(() => {
