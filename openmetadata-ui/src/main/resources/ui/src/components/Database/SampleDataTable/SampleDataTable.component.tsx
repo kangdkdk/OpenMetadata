@@ -11,12 +11,12 @@
  *  limitations under the License.
  */
 
-import { Button, Dropdown, Select, Space, Tooltip, Typography } from 'antd';
+import { Button, Dropdown, Space, Tooltip, Typography } from 'antd';
 import { ItemType } from 'antd/lib/menu/hooks/useItems';
 import { AxiosError } from 'axios';
 import classNames from 'classnames';
 
-import { isEmpty, lowerCase } from 'lodash';
+import { isEmpty } from 'lodash';
 import { FC, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ReactComponent as IconDelete } from '../../../assets/svg/ic-delete.svg';
@@ -54,10 +54,9 @@ import {
   SampleDataProps,
   SampleDataType,
 } from './SampleData.interface';
-import {
-  buildSampleDataCSVContent,
-  ROW_LIMIT_OPTIONS,
-} from './SampleDataTable.utils';
+import { buildSampleDataCSVContent } from './SampleDataTable.utils';
+
+const SAMPLE_DATA_ROW_LIMIT = 10;
 
 const SampleDataTable: FC<SampleDataProps> = ({
   isTableDeleted,
@@ -73,7 +72,7 @@ const SampleDataTable: FC<SampleDataProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState<boolean>(false);
   const [showActions, setShowActions] = useState(false);
-  const [rowLimit, setRowLimit] = useState<number>(100);
+  const rowLimit = SAMPLE_DATA_ROW_LIMIT;
 
   const isCurrentUserTableOwner = useMemo(() => {
     return owners?.some((owner) => owner.id === currentUser?.id);
@@ -126,16 +125,7 @@ const SampleDataTable: FC<SampleDataProps> = ({
       return {
         name: column,
         dataType: matchedColumn?.dataType ?? '',
-        title: (
-          <div className="d-flex flex-column">
-            <Typography.Text> {column}</Typography.Text>
-            {matchedColumn?.dataType && (
-              <Typography.Text className="text-grey-muted text-xs font-normal">{`(${lowerCase(
-                matchedColumn?.dataType ?? ''
-              )})`}</Typography.Text>
-            )}
-          </div>
-        ),
+        title: <Typography.Text> {column}</Typography.Text>,
         dataIndex: column,
         key: column,
         width: 250,
@@ -289,26 +279,7 @@ const SampleDataTable: FC<SampleDataProps> = ({
       })}
       data-testid="sample-data"
       id="sampleDataDetails">
-      <Space className="m-y-xss justify-between w-full">
-        <Space>
-          <Typography.Text className="text-grey-muted">
-            {t('label.row-limit')}:
-          </Typography.Text>
-          <Select
-            className="w-28"
-            data-testid="row-limit-select"
-            value={rowLimit}
-            onChange={setRowLimit}>
-            {ROW_LIMIT_OPTIONS.map((limit) => (
-              <Select.Option
-                data-testid={`row-limit-option-${limit}`}
-                key={limit}
-                value={limit}>
-                {limit}
-              </Select.Option>
-            ))}
-          </Select>
-        </Space>
+      <Space className="m-y-xss justify-end w-full">
         <Dropdown
           menu={{
             items: manageButtonContent,

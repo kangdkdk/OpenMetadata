@@ -116,16 +116,6 @@ describe('Test SampleDataTable Component', () => {
     expect(deleteModal).toBeInTheDocument();
   });
 
-  it('Should render row limit selector', async () => {
-    await act(async () => {
-      render(<SampleDataTable {...mockProps} />);
-    });
-
-    const rowLimitSelect = screen.getByTestId('row-limit-select');
-
-    expect(rowLimitSelect).toBeInTheDocument();
-  });
-
   it('Should render export button in dropdown', async () => {
     await act(async () => {
       render(<SampleDataTable {...mockProps} />);

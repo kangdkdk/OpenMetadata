@@ -147,7 +147,12 @@ def seed_report_projects(client: OMClient, target_service: str, count: int):
                 "displayName": f"Sample Report Project {i+1}",
                 "description": f"Sample Report Project {i+1} - seeded for verification.",
                 "type": types[i % len(types)],
-                "queries": [{"service": target_service, "query": f"SELECT * FROM orders LIMIT {i+1};"}],
+                "queries": [{"query": f"SELECT * FROM orders LIMIT {i+1};"}],
+                "requestDeptKbCust": "데이터전략부",
+                "requestEmployeeKbCust": "홍길동",
+                "itOwnerDeptKbCust": "IT플랫폼팀",
+                "itOwnerEmployeeKbCust": "김철수",
+                "requestDateKbCust": "2026-01-01",
             },
         )
     print(f"  {count} ReportProject entries created")
