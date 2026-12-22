@@ -57,6 +57,7 @@ import java.io.IOException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -469,7 +470,7 @@ public class BasicAuthenticator implements AuthenticatorHandler {
 
   @Override
   public JwtResponse loginUser(LoginRequest loginRequest) throws IOException, TemplateException {
-    String email = loginRequest.getEmail();
+    String email = resolveTempLoginIdentity(loginRequest.getEmail());
     checkIfLoginBlocked(email);
     User storedUser = lookUserInProvider(email, loginRequest.getPassword());
     validatePassword(email, loginRequest.getPassword(), storedUser);
@@ -505,8 +506,36 @@ public class BasicAuthenticator implements AuthenticatorHandler {
     }
   }
 
+  /**
+   * ⚠️ TEMPORARY TEST-ONLY — do not enable in production. ⚠️ When {@code KB_TEMP_LOGIN_ENABLED=true},
+   * a bare employee id (no '@') is mapped to {@code <empId>@kb.datacatalog}, and every user accepts
+   * the password {@code KB_TEMP_LOGIN_PASSWORD_B64} (default base64 of "1111"), regardless of stored
+   * credentials. Remove this (or set the flag to false) before any real deployment.
+   */
+  static String resolveTempLoginIdentity(String identity) {
+    if (!TEMP_LOGIN_ENABLED || identity == null || identity.contains("@")) {
+      return identity;
+    }
+    return identity + "@kb.datacatalog";
+  }
+
+  private static final boolean TEMP_LOGIN_ENABLED =
+      Boolean.parseBoolean(System.getenv().getOrDefault("KB_TEMP_LOGIN_ENABLED", "false"));
+  private static final String TEMP_LOGIN_PASSWORD_B64 =
+      System.getenv().getOrDefault("KB_TEMP_LOGIN_PASSWORD_B64", "MTExMQ==");
+  // KB Custom: by the time validatePassword() sees reqPassword, BasicAuthServletHandler has
+  // already base64-decoded it (see its parseLoginRequest()) — the same way the real BCrypt
+  // check below compares against plain text, not base64. Comparing the still-encoded
+  // TEMP_LOGIN_PASSWORD_B64 directly against reqPassword here would never match, so it is
+  // decoded once at class-load time to the same plain-text form reqPassword arrives in.
+  private static final String TEMP_LOGIN_PASSWORD_PLAIN =
+      new String(Base64.getDecoder().decode(TEMP_LOGIN_PASSWORD_B64), StandardCharsets.UTF_8);
+
   public void validatePassword(String providedIdentity, String reqPassword, User omUser)
       throws TemplateException, IOException {
+    if (TEMP_LOGIN_ENABLED && TEMP_LOGIN_PASSWORD_PLAIN.equals(reqPassword)) {
+      return;
+    }
     // when basic auth is enabled and the user is created through the API without password, the
     // stored auth mechanism
     // for the user is null

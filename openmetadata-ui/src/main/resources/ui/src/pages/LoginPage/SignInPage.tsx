@@ -11,146 +11,68 @@
  *  limitations under the License.
  */
 
-import { Button, Form, Input, Typography } from 'antd';
-import classNames from 'classnames';
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { Button, Form, Input, Tabs, Typography } from 'antd';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import IconAuth0 from '../../assets/img/icon-auth0.svg';
-import IconCognito from '../../assets/img/icon-aws-cognito.png';
-import IconAzure from '../../assets/img/icon-azure.png';
-import IconGoogle from '../../assets/img/icon-google.png';
-import IconOkta from '../../assets/img/icon-okta.png';
 import AlertBar from '../../components/AlertBar/AlertBar';
-import { useAuthProvider } from '../../components/Auth/AuthProviders/AuthProvider';
 import { useBasicAuth } from '../../components/Auth/AuthProviders/BasicAuthProvider';
 import BrandImage from '../../components/common/BrandImage/BrandImage';
 import Loader from '../../components/common/Loader/Loader';
 import LoginButton from '../../components/common/LoginButton/LoginButton';
 import { CarouselLayout } from '../../components/Layout/CarouselLayout/CarouselLayout';
 import { ROUTES, VALIDATION_MESSAGES } from '../../constants/constants';
-import { EMAIL_REG_EX } from '../../constants/regex.constants';
 import { AuthProvider } from '../../generated/settings/settings';
 import { useAlertStore } from '../../hooks/useAlertStore';
 import { useApplicationStore } from '../../hooks/useApplicationStore';
 import './login.style.less';
 
+// KB Custom: KB APC SSO runs alongside Basic Auth rather than replacing it, so this tab is
+// always offered regardless of authConfig.provider — the redirect/callback handshake itself is
+// handled entirely server-side by KbApcSsoAuthServletHandlerKbCust (/api/v1/auth/login →
+// .../callback), the same generic entry point GenericAuthenticator uses for confidential-client
+// SSO, so no authenticatorRef/onLoginHandler plumbing is needed here.
+const KB_SSO_LOGIN_PATH = '/api/v1/auth/login';
+
 const SignInPage = () => {
   const [loading, setLoading] = useState(false);
   const [form] = Form.useForm();
-  const hasTriggeredAutoRedirect = useRef(false);
 
   const navigate = useNavigate();
   const { authConfig, isAuthenticated } = useApplicationStore();
-  const { onLoginHandler } = useAuthProvider();
   const { alert, resetAlert } = useAlertStore();
 
   const { t } = useTranslation();
 
   const brandName = t('label.brand-name');
 
-  const { isAuthProviderBasic, isAuthProviderLDAP } = useMemo(() => {
-    return {
-      isAuthProviderBasic:
-        authConfig?.provider === AuthProvider.Basic ||
-        authConfig?.provider === AuthProvider.LDAP,
-      isAuthProviderLDAP: authConfig?.provider === AuthProvider.LDAP,
-    };
-  }, [authConfig]);
+  const isAuthProviderLDAP = authConfig?.provider === AuthProvider.LDAP;
 
   const { handleLogin } = useBasicAuth();
 
-  const handleSignIn = useCallback(() => {
-    onLoginHandler && onLoginHandler();
-  }, [onLoginHandler]);
-
-  const shouldAutoRedirect =
-    authConfig?.enableAutoRedirect &&
-    !isAuthProviderBasic &&
-    !isAuthenticated &&
-    Boolean(onLoginHandler);
-
-  useLayoutEffect(() => {
-    if (shouldAutoRedirect && !hasTriggeredAutoRedirect.current) {
-      hasTriggeredAutoRedirect.current = true;
-      handleSignIn();
-    }
-  }, [shouldAutoRedirect, handleSignIn]);
-
-  const signInButton = useMemo(() => {
-    let ssoBrandLogo;
-    let ssoBrandName;
-    switch (authConfig?.provider) {
-      case AuthProvider.Google: {
-        ssoBrandLogo = IconGoogle;
-        ssoBrandName = 'Google';
-
-        break;
-      }
-      case AuthProvider.CustomOidc: {
-        ssoBrandName = authConfig?.providerName
-          ? authConfig?.providerName
-          : 'SSO';
-
-        break;
-      }
-      case AuthProvider.Saml: {
-        ssoBrandName = authConfig?.providerName
-          ? authConfig?.providerName
-          : 'SAML SSO';
-
-        break;
-      }
-      case AuthProvider.Okta: {
-        ssoBrandLogo = IconOkta;
-        ssoBrandName = 'Okta';
-
-        break;
-      }
-      case AuthProvider.AwsCognito: {
-        ssoBrandLogo = IconCognito;
-        ssoBrandName = 'AWS Cognito';
-
-        break;
-      }
-      case AuthProvider.Azure: {
-        ssoBrandLogo = IconAzure;
-        ssoBrandName = 'Azure';
-
-        break;
-      }
-      case AuthProvider.Auth0: {
-        ssoBrandLogo = IconAuth0;
-        ssoBrandName = 'Auth0';
-
-        break;
-      }
-      default: {
-        return (
-          <div>
-            {t('message.sso-provider-not-supported', {
-              provider: authConfig?.provider,
-            })}
-          </div>
-        );
-      }
-    }
-
-    return (
-      <LoginButton
-        ssoBrandLogo={ssoBrandLogo}
-        ssoBrandName={ssoBrandName}
-        onClick={handleSignIn}
-      />
+  const handleKbSsoSignIn = () => {
+    const redirectUri = `${window.location.origin}${ROUTES.AUTH_CALLBACK}`;
+    window.location.assign(
+      `${KB_SSO_LOGIN_PATH}?redirectUri=${encodeURIComponent(redirectUri)}`
     );
-  }, [authConfig?.provider, handleSignIn]);
+  };
+
+  const kbSsoTabContent = useMemo(
+    () => (
+      <div className="login-form sso-container">
+        <Typography.Text className="text-xl text-grey-muted m-t-lg">
+          {t('message.om-description')}
+        </Typography.Text>
+        <div className="sso-signup">
+          <LoginButton
+            ssoBrandName={authConfig?.providerName || 'KB SSO'}
+            onClick={handleKbSsoSignIn}
+          />
+        </div>
+      </div>
+    ),
+    [authConfig?.providerName]
+  );
 
   useEffect(() => {
     // If the user is already logged in or if security is disabled
@@ -165,10 +87,6 @@ const SignInPage = () => {
   }
 
   if (isAuthenticated) {
-    return <Loader fullScreen />;
-  }
-
-  if (shouldAutoRedirect) {
     return <Loader fullScreen />;
   }
 
@@ -194,13 +112,88 @@ const SignInPage = () => {
     resetAlert();
   };
 
+  const basicTabContent = (
+    <div className="login-form">
+      <Form
+        className="w-full"
+        form={form}
+        layout="vertical"
+        validateMessages={VALIDATION_MESSAGES}
+        onFinish={handleSubmit}>
+        <Form.Item
+          data-testid="email"
+          label={t('label.employee-id')}
+          name="email"
+          rules={[{ required: true }]}>
+          <Input
+            autoFocus
+            className="input-field"
+            placeholder={t('label.employee-id')}
+          />
+        </Form.Item>
+        <Form.Item
+          data-testid="password"
+          label={
+            <>
+              <Typography.Text className="mr-1">
+                {t('label.password')}
+              </Typography.Text>
+              <Typography.Link
+                className="forgot-password-link"
+                data-testid="forgot-password"
+                onClick={onClickForgotPassword}>
+                {t('label.forgot-password')}
+              </Typography.Link>
+            </>
+          }
+          name="password"
+          rules={[{ required: true }]}>
+          <Input.Password
+            autoComplete="off"
+            className="input-field"
+            placeholder={t('label.password')}
+          />
+        </Form.Item>
+
+        <Button
+          block
+          className="login-btn"
+          data-testid="login"
+          disabled={loading}
+          htmlType="submit"
+          loading={loading}
+          size="large"
+          type="primary">
+          {t('label.sign-in')}
+        </Button>
+      </Form>
+      {!isAuthProviderLDAP && (
+        <>
+          {authConfig?.enableSelfSignup && (
+            <div className="mt-4 d-flex flex-center signup-text">
+              <Typography.Text>
+                {t('message.new-to-the-platform')}
+              </Typography.Text>
+              <Button
+                className="link-btn"
+                data-testid="signup"
+                type="link"
+                onClick={onClickSignUp}>
+                {t('label.create-entity', {
+                  entity: t('label.account'),
+                })}
+              </Button>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  );
+
   return (
     <CarouselLayout pageTitle={t('label.sign-in')}>
       <div className="login-form-container" data-testid="login-form-container">
-        <div
-          className={classNames('login-box', {
-            'sso-container': !isAuthProviderBasic,
-          })}>
+        <div className="login-box">
           <BrandImage isMonoGram height="auto" width={90} />
           <Typography.Title className="header-text display-sm" level={3}>
             {brandName}
@@ -215,99 +208,23 @@ const SignInPage = () => {
             </div>
           )}
 
-          {isAuthProviderBasic ? (
-            <div className="login-form ">
-              <Form
-                className="w-full"
-                form={form}
-                layout="vertical"
-                validateMessages={VALIDATION_MESSAGES}
-                onFinish={handleSubmit}>
-                <Form.Item
-                  data-testid="email"
-                  label={t('label.email')}
-                  name="email"
-                  rules={[
-                    { required: true },
-                    {
-                      pattern: EMAIL_REG_EX,
-                      type: 'email',
-                      message: t('message.field-text-is-invalid', {
-                        fieldText: t('label.email'),
-                      }),
-                    },
-                  ]}>
-                  <Input
-                    autoFocus
-                    className="input-field"
-                    placeholder={t('label.email')}
-                  />
-                </Form.Item>
-                <Form.Item
-                  data-testid="password"
-                  label={
-                    <>
-                      <Typography.Text className="mr-1">
-                        {t('label.password')}
-                      </Typography.Text>
-                      <Typography.Link
-                        className="forgot-password-link"
-                        data-testid="forgot-password"
-                        onClick={onClickForgotPassword}>
-                        {t('label.forgot-password')}
-                      </Typography.Link>
-                    </>
-                  }
-                  name="password"
-                  rules={[{ required: true }]}>
-                  <Input.Password
-                    autoComplete="off"
-                    className="input-field"
-                    placeholder={t('label.password')}
-                  />
-                </Form.Item>
-
-                <Button
-                  block
-                  className="login-btn"
-                  data-testid="login"
-                  disabled={loading}
-                  htmlType="submit"
-                  loading={loading}
-                  size="large"
-                  type="primary">
-                  {t('label.sign-in')}
-                </Button>
-              </Form>
-              {!isAuthProviderLDAP && (
-                <>
-                  {authConfig?.enableSelfSignup && (
-                    <div className="mt-4 d-flex flex-center signup-text">
-                      <Typography.Text>
-                        {t('message.new-to-the-platform')}
-                      </Typography.Text>
-                      <Button
-                        className="link-btn"
-                        data-testid="signup"
-                        type="link"
-                        onClick={onClickSignUp}>
-                        {t('label.create-entity', {
-                          entity: t('label.account'),
-                        })}
-                      </Button>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-          ) : (
-            <div className=" login-form">
-              <Typography.Text className="text-xl text-grey-muted m-t-lg">
-                {t('message.om-description')}
-              </Typography.Text>
-              <div className="sso-signup">{signInButton}</div>
-            </div>
-          )}
+          <Tabs
+            centered
+            className="login-tabs"
+            defaultActiveKey="basic"
+            items={[
+              {
+                key: 'basic',
+                label: t('label.id-password'),
+                children: basicTabContent,
+              },
+              {
+                key: 'sso',
+                label: t('label.sso-uppercase'),
+                children: kbSsoTabContent,
+              },
+            ]}
+          />
         </div>
       </div>
     </CarouselLayout>

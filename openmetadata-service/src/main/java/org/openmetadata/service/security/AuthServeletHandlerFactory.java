@@ -7,6 +7,7 @@ import org.openmetadata.schema.api.security.ClientType;
 import org.openmetadata.schema.services.connections.metadata.AuthProvider;
 import org.openmetadata.service.OpenMetadataApplicationConfig;
 import org.openmetadata.service.security.auth.BasicAuthServletHandler;
+import org.openmetadata.service.security.auth.KbApcSsoAuthServletHandlerKbCust;
 import org.openmetadata.service.security.auth.LdapAuthServletHandler;
 import org.openmetadata.service.security.auth.SamlAuthServletHandler;
 import org.openmetadata.service.security.auth.SecurityConfigurationManager;
@@ -17,6 +18,26 @@ public class AuthServeletHandlerFactory {
     AuthenticationConfiguration authConfig = SecurityConfigurationManager.getCurrentAuthConfig();
     AuthorizerConfiguration authzConfig = SecurityConfigurationManager.getCurrentAuthzConfig();
 
+    // KB Custom: the /api/v1/auth/{login,refresh,logout} servlets are shared by every provider —
+    // Basic/LDAP login itself POSTs to /api/v1/auth/login (see AuthLoginServlet's "Basic and LDAP
+    // auth use POST" comment), so unconditionally replacing the handler here would hijack Basic
+    // login too, redirecting admin's own password login to APC. Instead, resolve the normal
+    // provider-based handler first and only let KbApcSsoAuthServletHandlerKbCust intercept GET
+    // requests (the SSO redirect-start our frontend's SSO tab issues via window.location.assign),
+    // falling back to this handler for everything else (POST = Basic/LDAP login, refresh, logout).
+    AuthServeletHandler providerHandler = resolveProviderHandler(authConfig, authzConfig);
+
+    if (config.getKbApcSsoConfiguration().isEnabled()) {
+      LOG.info("KB APC SSO configuration enabled, using KbApcSsoAuthServletHandlerKbCust");
+      return KbApcSsoAuthServletHandlerKbCust.getInstance(
+          config.getKbApcSsoConfiguration(), providerHandler);
+    }
+
+    return providerHandler;
+  }
+
+  private static AuthServeletHandler resolveProviderHandler(
+      AuthenticationConfiguration authConfig, AuthorizerConfiguration authzConfig) {
     if (authConfig == null) {
       LOG.warn("No authentication configuration found, using NoopAuthServeletHandler");
       return NoopAuthServeletHandler.getInstance();

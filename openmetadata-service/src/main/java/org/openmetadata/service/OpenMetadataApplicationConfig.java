@@ -42,6 +42,7 @@ import org.openmetadata.schema.service.configuration.elasticsearch.ElasticSearch
 import org.openmetadata.schema.utils.JsonUtils;
 import org.openmetadata.service.config.BulkOperationConfiguration;
 import org.openmetadata.service.config.CacheConfiguration;
+import org.openmetadata.service.config.KbApcSsoConfigurationKbCust;
 import org.openmetadata.service.config.OMWebConfiguration;
 import org.openmetadata.service.config.ObjectStorageConfiguration;
 import org.openmetadata.service.config.QoSConfiguration;
@@ -228,6 +229,17 @@ public class OpenMetadataApplicationConfig extends Configuration {
       cacheMemoryConfiguration = new CacheConfiguration();
     }
     return cacheMemoryConfiguration;
+  }
+
+  @JsonProperty("kbApcSsoConfiguration")
+  @Valid
+  private KbApcSsoConfigurationKbCust kbApcSsoConfiguration;
+
+  public KbApcSsoConfigurationKbCust getKbApcSsoConfiguration() {
+    if (kbApcSsoConfiguration == null) {
+      kbApcSsoConfiguration = new KbApcSsoConfigurationKbCust();
+    }
+    return kbApcSsoConfiguration;
   }
 
   public String getApiRootPath() {

@@ -342,9 +342,12 @@ authorizerConfiguration:
   defaultOAuthRole: ${AUTHORIZER_DEFAULT_OAUTH_ROLE:-null}
 
 authenticationConfiguration:
-  # For SSO: Set to "confidential" and configure OIDC settings below
+  # KB Custom: KB APC SSO (kbApcSsoConfiguration block below) runs alongside Basic Auth, not
+  # instead of it — admin and other pre-existing Basic users keep logging in via the normal
+  # email/password form. The frontend shows both as separate tabs (SSO tab always offered,
+  # regardless of the provider value here). SSO's own redirect flow is handled entirely by
+  # KbApcSsoAuthServletHandlerKbCust and does not depend on this provider/clientType setting.
   clientType: ${AUTHENTICATION_CLIENT_TYPE:-public}
-  # For SSO: Set to "google", "okta", "azure", etc. and configure OIDC credentials
   provider: ${AUTHENTICATION_PROVIDER:-basic}
   # This is used by auth provider provide response as either id_token or code
   responseType: ${AUTHENTICATION_RESPONSE_TYPE:-id_token}
@@ -450,6 +453,26 @@ authenticationConfiguration:
         verifyHostname: ${AUTHENTICATION_LDAP_SSL_VERIFY_CERT_HOST:-}
       trustAllConfig:
         examineValidityDates: ${AUTHENTICATION_LDAP_EXAMINE_VALIDITY_DATES:-true}
+
+# KB Custom: KB 내부 APC SSO 연동. enabled=true일 때 KbApcSsoAuthServletHandlerKbCust가
+# /api/v1/auth/{login,refresh,logout} 요청을 전담 처리 (AuthServeletHandlerFactory에서 라우팅).
+kbApcSsoConfiguration:
+  enabled: ${KB_APC_SSO_ENABLED:-false}
+  authUrl: ${KB_APC_SSO_AUTH_URL:-"http://kbpkiapc.kbstar.com:9080"}
+  agentId: ${KB_APC_SSO_AGENT_ID:-""}
+  authLoginPagePath: ${KB_APC_SSO_LOGIN_PAGE_PATH:-"/sso/signin"}
+  tokenAuthorizationPath: ${KB_APC_SSO_TOKEN_AUTH_PATH:-"/sso/load-token"}
+  # APC가 user JSON에 채워서 돌려줄 필드 목록(콤마 구분) — empIdField/nameField가 이 목록에 포함돼야 함
+  requestData: ${KB_APC_SSO_REQUEST_DATA:-"id,name"}
+  empIdField: ${KB_APC_SSO_EMP_ID_FIELD:-"id"}
+  nameField: ${KB_APC_SSO_NAME_FIELD:-"name"}
+  successResultCode: ${KB_APC_SSO_SUCCESS_RESULT_CODE:-"S200.000"}
+  tokenValiditySeconds: ${KB_APC_SSO_TOKEN_VALIDITY_SECONDS:-3600}
+  # ⚠️ TEMPORARY TEST-ONLY — skips step 8 (server-to-server token re-validation against APC) and
+  # trusts the secureToken from the browser as-is. Insecure; must be false once a real agentId with
+  # a callback pointing at this server is registered with APC. See KbApcSsoConfigurationKbCust.
+  skipServerValidationTemporaryTestOnly: ${KB_APC_SSO_SKIP_SERVER_VALIDATION_TEMP:-false}
+  tokenEmpIdSegmentIndex: ${KB_APC_SSO_TOKEN_EMP_ID_SEGMENT_INDEX:-2}
 
 jwtTokenConfiguration:
   rsapublicKeyFilePath: ${RSA_PUBLIC_KEY_FILE_PATH:-"./conf/public_key.der"}
