@@ -737,3 +737,251 @@ codeName 등 옛 필드를 가진 JSON)가 새 Java 모델로 정상 역직렬�
 `build_column()`(인스턴스식별자→codeGroup 직접 매칭)을 가짜 Oracle 데이터로 오프라인
 단위 검증(서버 호출 없이 순수 함수만) — 전부 통과.
 
+
+### 2026-10-07 — SSO 활성화 시 Basic 로그인 회귀 수정(v4) + 계정/테이블 접근 권한 전용 테이블 분리(v2)
+
+**버그 수정 검증 (AuthServeletHandlerFactory/KbApcSsoAuthServletHandlerKbCust)**: 로컬
+docker-compose에 `KB_APC_SSO_ENABLED=true`를 주입해 원래 버그를 재현할 수 있는 상태에서
+실제 프런트가 쓰는 엔드포인트로 직접 검증.
+- `POST /api/v1/auth/login`(admin/admin, Basic) → 200 + JWT 정상 발급 (수정 전: 302
+  `Location: http://kbpkiapc.kbstar.com:9080/sso/signin?agentId=...`)
+- `GET /api/v1/auth/login?redirectUri=...`(SSO 리다이렉트 시작) → 302 그대로 유지, 정상
+- `POST /api/v1/auth/refresh`(세션 없음) → 401 (fallback 경유, 정상)
+- 검증 후 임시 override 파일(`docker-compose.kbsso-test.yml`) 삭제, `git status` clean 확인
+
+**신규 기능 검증 (kb_account_table_access_kb_cust)**: 유저 2만명·유저당 테이블 최대
+1만건 규모에서 `extension.kbAccountsKbCust` blob 방식이 (a) 적재 시 테이블 FQN 조회가
+건당 순차 ES 검색이라 1시간 이상 걸리고 (b) 유저 삭제/권한회수마다 사실상 대량 재작성이
+필요하다는 문제 제기에 따라 전용 조회 테이블로 재설계.
+- MySQL 마이그레이션 적용 확인: `kb_account_table_access_kb_cust` 테이블 생성, 컬럼/PK
+  (`empId, accountId, tableFqnHash`) 정상
+- `PUT /api/v1/kbAccountTableAccess/sync`(admin 토큰, `resetBeforeInsert:true` + 3행)
+  → 200
+- `GET /api/v1/kbAccountTableAccess/user/3900117?limit=10` → 2행 정확히 반환
+  (`total:2`)
+- `GET /api/v1/kbAccountTableAccess/check?empId=3900117&tableFqn=...dim_address` →
+  `{"hasAccess":true}`, 존재하지 않는 테이블로는 `{"hasAccess":false}`
+- 인증 없이 `PUT /sync` 호출 → 401 (admin 전용 보호 확인)
+- 단일 유저 권한 회수: `DELETE FROM ... WHERE empId=?` 1건 실행 — 0.8초 내 완료,
+  남은 다른 유저 행은 그대로 보존됨을 `SELECT ... GROUP BY empId`로 확인 (행 수와
+  무관하게 한 문장으로 끝남을 실증)
+- 검증 후 테스트로 넣은 grant 행 전부 삭제해 로컬 DB 정리
+- 프런트: `npx tsc --noEmit`/`eslint` 신규 에러 없음. `yarn license-header-fix`가
+  무관한 generated/* 파일 20개에 라이선스 헤더를 끼워넣는 부작용을 발견해 즉시 원복
+  (신규 파일 1개만 헤더 추가 대상)
+
+**빌드/배포**: `mvn -pl openmetadata-service -am install`, `mvn -pl
+openmetadata-ui,openmetadata-dist -am install`(Windows yarn 플러그인 우회, pom.xml
+원복 확인) 모두 성공 → 로컬 docker-compose 서버 재기동 healthy → amd64 이미지 재빌드
+(`docker buildx build --platform linux/amd64 --load`, `docker inspect` architecture
+확인) → `_result/openmetadata-server-kb-apc-sso-local.tar.gz` 갱신.
+
+### 2026-10-08 — 계정/테이블 권한 동기화 메모리 최적화(v7) + DAO 중복처리 버그 수정
+
+유저 2만명+, 계정/권한 쿼리가 매우 무거운 전제에서 메모리 사용량을 줄이기 위해
+`stream_sync_access_grants`(스트리밍, dedup set 제거)와 `build_users` 배치화
+(`USER_UPSERT_BATCH_SIZE=2000`)로 재작성. 서버 쪽 중복 처리를 `INSERT IGNORE`로 먼저
+시도했다가 버그를 발견해 `ON DUPLICATE KEY UPDATE`로 교체.
+
+- **버그 발견**: `INSERT IGNORE`로 배포 후 로컬에서 같은 배치 안에 중복 행 2개를 보내는
+  재현 테스트(`PUT /sync`에 동일 grant 2건 포함) → `500` + 서버 로그에
+  `BatchUpdateException: Duplicate entry ... for key 'kb_account_table_access_kb_cust.PRIMARY'`.
+  MySQL 드라이버의 멀티밸류 배치 재작성(`rewriteBatchedStatements`)과 `INSERT IGNORE`가
+  같은 배치 내 중복에 대해 기대와 다르게 동작함을 확인.
+- **1차 수정 시도 후에도 재현**: 첫 수정(코드만 재컴파일) 후에도 동일 `500` 재현 —
+  원인은 `openmetadata-service`만 재빌드하고 `openmetadata-dist`를 재빌드하지 않아
+  로컬 docker-compose 컨테이너가 예전 jar를 그대로 쓰고 있었던 것. 컨테이너 내부 jar를
+  `unzip -p ... | strings`로 직접 열어 실제 로딩된 SQL 문자열을 확인해 구버전임을 증명.
+- **수정**: DAO를 `INSERT ... ON DUPLICATE KEY UPDATE tableFqn = VALUES(tableFqn)`로 교체,
+  `openmetadata-dist`까지 재빌드 후 컨테이너 재기동 → jar 내 SQL 문자열이 새 버전으로
+  바뀐 것을 재확인.
+- **검증 (재현 성공)**: 같은 배치 안에 중복 2건 포함 PUT → `200`. 이어서 reset 없이
+  이미 존재하는 행과 중복되는 PUT(다른 청크) → `200`. 최종 행 수가 중복을 제외한
+  정확한 distinct 건수(3건)와 일치함을 `SELECT`로 확인.
+- `GET /user/{empId}`, `GET /check` 재검증 — 기존과 동일하게 정상 동작.
+- 테스트 데이터 삭제로 로컬 DB 정리.
+- `_result/hris_user_to_openmetadata.py`, `_result/temp_deploy_to_pod/hris_user_to_openmetadata.py`
+  둘 다 `py_compile`로 문법 검증 통과.
+- amd64 이미지 재빌드(`docker inspect`로 architecture 확인) →
+  `_result/openmetadata-server-kb-apc-sso-local.tar.gz` 갱신.
+
+### 2026-10-08 — HRIS 적재 3단계 분리(v8) + 타임아웃/재시도 보강
+
+TimeoutError 방지 및 "각 단계 재시도 가능"을 위해 단일 스크립트를
+`1_setup_policies_and_properties.py`/`2_upsert_users.py`/`3_sync_account_access.py` +
+공용 `hris_common.py`로 분리.
+
+- 4개 파일 전부 `py_compile` 문법 검증 통과
+- `OMClient`에 `urllib3.Retry`(GET/PUT, 502/503/504, 3회 지수 백오프) 장착 확인(코드 리뷰
+  기준 — 실제 네트워크 장애 주입 테스트는 로컬 환경 제약상 수행하지 않음, 다음 실전 적재 시
+  모니터링 필요)
+- `test_kb_permissions.py` 10/10 통과 (영향 없음 확인)
+- `_result/temp_deploy_to_pod/`를 6개 파일(`hris_common.py`, `1_*.py`, `2_*.py`, `3_*.py`,
+  `kb_permissions.py`, `kb_queries.py`) 구성으로 갱신
+- 기존 단일 파일 `hris_user_to_openmetadata.py`는 삭제(3단계로 대체)
+
+### 2026-10-12 — 임시 로그인(사번+1111) base64 비교 버그 수정(v9) 검증
+
+`KB_TEMP_LOGIN_ENABLED=true`를 켜도 사번+1111 로그인이 전혀 안 된다는 사용자 보고로 조사.
+`BasicAuthServletHandler`가 비밀번호를 base64 디코딩 후 `BasicAuthenticator`에 넘기는데,
+우회 비교 로직은 디코딩 전 값과 비교하고 있어 항상 불일치했던 것이 원인.
+
+- `TEMP_LOGIN_PASSWORD_PLAIN`(디코딩된 평문)으로 비교하도록 수정, `mvn -pl
+  openmetadata-service -am install` 성공
+- 로컬 docker-compose에 `KB_TEMP_LOGIN_ENABLED=true` 주입, 테스트 유저(사번 `9999999`,
+  비밀번호 미설정) 생성
+- `POST /api/v1/auth/login` `{"email":"9999999","password":"MTExMQ=="}` → 200 + JWT
+  (수정 전엔 이 요청이 실패했을 것 — 실제 재현은 안 했지만 코드 분석으로 원인 확정)
+- 틀린 비밀번호(`d3Jvbmc=`) → 거부됨 (500, 기존 서블릿의 범용 예외처리 때문에 401이 아닌
+  500으로 응답하는 건 오늘 수정과 무관한 기존 동작)
+- admin 로그인(BCrypt 경로) 재검증 → 정상, 회귀 없음
+- 테스트 유저 하드 삭제로 로컬 DB 정리
+- amd64 이미지 재빌드(`docker inspect`로 architecture 확인) →
+  `_result/openmetadata-server-kb-apc-sso-local.tar.gz` 갱신
+
+### 2026-10-14 — `4_itmeta.py` Table PUT을 네이티브 `/tables/bulk`로 전환, ingestion_api 신규 파이프라인 검증
+
+"API가 한 건씩 처리되는 거 아니냐"는 질문에 OpenMetadata 코어 소스를 확인해 실제 bulk
+엔드포인트(`PUT /{entityType}/bulk`, Table/Chart/Dashboard/Topic 등에 존재, User/Team은
+없음)를 발견. 가장 느린 itmeta(테이블) 파이프라인에 적용.
+
+- `EntityRepository.bulkCreateOrUpdateEntitiesSequential` 코드 확인 — 신규 생성은
+  `createManyEntities()`로 실제 배치 INSERT, 부모/존재여부 조회도 배치 전체 1회로 처리됨을
+  소스 레벨에서 확인
+- 로컬 서버에 실제 `PUT /tables/bulk` 호출해 응답 스키마 실증:
+  - 전부 실패(스키마 없음) → `failedRequest[].request`가 **전체 payload 객체**로 옴 (문자열
+    아님) — `BulkOperationResult` JSON 스키마만 보고는 알 수 없었던 부분, 실제 호출로 발견
+  - 전부 성공 → `successRequest[].request`는 `"db.schema.table"` FQN **문자열**
+  - 성공+실패 혼합 배치 → 같은 응답 안에서 두 형태가 동시에 나타남을 확인
+  - 위 세 가지 모두 반영해 `_bulk_request_fqn()`으로 문자열/객체 양쪽 처리하도록 구현, 혼합
+    배치 응답을 그대로 사용한 오프라인 매칭 로직 테스트까지 통과
+  - 테스트로 만든 테이블 3개 hard-delete로 정리
+- `ingestion_api/` 전체 9개 파일 `py_compile` 통과, `2_hris_user.py`의 시그니처 diff 로직
+  단위 테스트 통과 (`build_signature` 동일 입력 동일 출력/다른 입력 다른 출력 확인)
+- `test_kb_permissions.py` 10/10 재확인 (영향 없음)
+
+### 2026-10-14 (계속) — User/Team에 네이티브 bulk 엔드포인트 신규 추가 + ingestion_api 적용 검증
+
+OpenMetadata 코어가 Table 등 일부 엔티티에만 `/bulk`를 제공하고 User/Team엔 없어서, 같은
+패턴(`EntityResource.processBulkRequest` 재사용)으로 `PUT /users/bulk`/`PUT /teams/bulk`를
+직접 추가.
+
+- `mvn -pl openmetadata-service -am install` 성공, dist 재빌드, 로컬 서버 재기동
+- `PUT /users/bulk` 정상 생성 2건 → `status:success`, 둘 다 `successRequest`에 반영 확인
+- `isBot:true` 포함 요청 → 400 거부 확인 (봇은 별도 셋업 필요해 bulk 경로 차단)
+- 인증 없이 호출 → 401 확인 (admin 전용 가드 동작)
+- `PUT /teams/bulk` 정상 생성 2건 확인
+- **부모-자식 팀 계층**: 부모 팀을 bulk로 먼저 생성 → 자식 팀을 `parents:[부모ID]`로 bulk
+  생성 → 자식 팀의 `parents` 필드가 정확히 부모를 가리키는 것까지 확인 (계층 구성 로직이
+  bulk 경로에서도 깨지지 않음을 실증)
+- 테스트로 만든 유저 2명/팀 4개(부모-자식 포함) 전부 hard-delete로 정리
+- `_result/ingestion_api/` 9개 파일 전체 `py_compile` 재검증 통과
+- amd64 이미지 재빌드 → `_result/openmetadata-server-kb-apc-sso-local.tar.gz` 갱신
+
+### 2026-10-14 (계속) — 소스에서 사라진 엔티티 정리(prune) 기능 실제 검증
+
+사용자 요청: 매일 전체 동기화이니 소스(HRIS/Oracle)에서 없어진 대상은 OpenMetadata에서도
+삭제되도록 1~5번 전체에 적용. `prune_stale()`/`delete_by_name()`을 실제 로컬 서버에 대고
+직접 검증.
+
+- **기본 동작**: 유저 3명(a,b,c) 생성 → "이전 실행에선 3명 다 동기화됨" 상태를 시뮬레이션 →
+  "이번 실행엔 a,b만 소스에 있음"으로 prune 실행 → c만 정확히 soft-delete됨, a/b는
+  안 건드려짐을 확인. soft-delete된 c는 `include=all`로만 조회되고 기본 조회(비삭제)에선
+  404로 안 보이는 것까지 확인 (복구 가능한 soft delete가 실제로 그렇게 동작함을 실증)
+- **개별 실패에 대한 복원력**: 자식이 있는 부모 팀을 non-recursive로 삭제 시도 →
+  서버가 `400 team is not empty`로 거부 → **예외로 전체 루프가 죽지 않고**, 같은 배치의
+  무관한 다른 stale 팀(자식 없음)은 정상적으로 pruned됨을 확인. 최초 구현은
+  `delete_by_name`이 404 외 에러에 `raise_for_status()`를 호출해 전체 run이 죽는 버그가
+  있었는데, 이 테스트로 발견해 "실패해도 False만 반환, 예외 없음"으로 수정 후 재검증 통과
+- `_result/ingestion_api/` 전체 9개 파일 `py_compile` 재검증 통과
+- 이번 변경은 전부 Python(ingestion_api) 쪽이라 서버 이미지 재빌드 불필요
+
+### 2026-10-15 — `/users/bulk` UPDATE 경로 "Invalid field name authenticationMechanism" 재현 및 수정 검증
+
+운영 pod에서 보고된 실제 에러 트레이스백 기반으로 원인 추적. `EntityRepository.
+getBulkUpdateInheritanceFields()`가 User의 `USER_UPDATE_FIELDS`(authenticationMechanism
+포함)를 검증 없이 `Fields(allowedFields, ...)` 생성자에 넣어 발생하는 OpenMetadata 코어
+버그로 확인 — 신규 생성만 반복 테스트했던 이전 검증들에서는 재현 안 됐던 이유(이 코드는
+bulk UPDATE 경로에서만 호출됨).
+
+- 수정 전 상태로 재현 가능했던 정확한 시나리오로 검증: 유저 bulk 생성 → **같은 유저를
+  bulk로 재업데이트** → 수정 전엔 400, 수정 후 200 확인
+- 단순 응답 코드만이 아니라 `displayName` 변경이 실제로 반영됐는지 GET으로 재확인
+- Team bulk도 생성+업데이트 라운드트립 재검증 — 문제없음 확인(보호 필드가 없어서 애초에
+  해당 안 됨), 회귀 없음
+- `mvn -pl openmetadata-service -am install` 성공, dist 재빌드, 로컬 서버 재기동 후 검증
+- amd64 이미지 재빌드(`docker inspect`로 architecture 확인) →
+  `_result/openmetadata-server-kb-apc-sso-local.tar.gz` 갱신
+
+## 2026-10-16 — 관리자 임퍼소네이션 + 일반 유저 화면 단순화 + 버그 수정
+
+**백엔드 (임퍼소네이션)**
+- `mvn -pl openmetadata-service -am compile`이 `search/opensearch`, `search/elasticsearch`
+  쪽에서 셰이딩된 패키지(`es.*`/`os.*`)를 못 찾는 에러로 실패 — 이번에 건드린 파일과 무관,
+  `.m2`가 stale한 환경 문제로 추정(CLAUDE.md에 문서화된 증상과 일치). 변경한 3개 파일
+  (`DefaultAuthorizer.java`, `JwtFilter.java`, `UserResource.java`)은 git diff로 재확인
+  했고 문법상 문제없으나, **전체 모듈 컴파일/통합 테스트는 아직 미검증** — `.m2` 정리
+  (전체 reactor `mvn install`) 후 재시도 필요.
+- `POST /users/impersonate/{name}` 엔드포인트 및 권한 전환 흐름은 로컬 Docker 스택에서
+  아직 실사용 테스트 안 함 (프론트엔드 "사번 검색 → 전환" UI가 아직 미구현이라 API만으로는
+  end-to-end 검증 불가) — 프론트엔드 완성 후 함께 검증 예정.
+
+**프론트엔드 (일반 유저 화면 단순화 + 버그 수정)**
+- 변경 파일 전체에 대해 `npx tsc --noEmit` 통과 확인 (LeftSidebar/NavBar/UserProfileIcon/
+  UserProfileTeams/UserProfileRoles/Users.component 전부 에러 0건)
+- `npx eslint`로 변경 파일 전체 검사 — 에러 0건 (기존에 있던 무관한 warning 1건만 잔존)
+- `yarn run i18n`으로 17개 로케일 전체에 신규 키 3개(`kb-affiliation-kb-cust`,
+  `new-version-available`, `refresh-for-seamless-experience`) 동기화 완료
+- **미검증**: 실제 브라우저에서 일반 유저/관리자 계정으로 좌측 네비·상단바·프로필 화면이
+  의도대로 렌더링되는지 — 로컬 Docker 스택 기동 후 두 역할로 직접 확인 필요. 빌드(`mvn
+  -pl openmetadata-ui,openmetadata-dist -am install`)도 아직 미실행.
+
+## 2026-10-16 (이어서) — 최종 amd64 이미지 빌드
+
+- `.m2` stale 이슈 원인 확정: `mvn -pl openmetadata-service -am compile`에서 `-am`이
+  `openmetadata-shaded-deps/{opensearch,elasticsearch}-dep`을 리액터 내에서 `compile`
+  단계까지만 재빌드해서(셰이딩은 `package` 단계에 바인딩됨) 원본(비-셰이딩) 패키지로
+  덮어써버린 게 원인이었음. `opensearch-dep`/`elasticsearch-dep`을 먼저 `install`로 분리
+  빌드한 뒤 `-am` 없이 `openmetadata-service`만 빌드하는 순서로 해결 — 이 세션에서 보고했던
+  "제가 건드리지 않은 파일에서 나는 pre-existing 에러"가 아니라 빌드 순서 문제였음.
+- 프론트엔드: `yarn install`의 postinstall(`js-antlr`/`parse-schema`)이 이 로컬 환경의
+  miniconda `antlr4` 셰보미(실행권한 없음)로 exit 126 — 이미 생성되어 있던
+  `src/generated/antlr` 산출물을 재사용하고 `yarn run build`(vite build)만 직접 실행해서
+  우회, 정상 완료.
+- `openmetadata-ui-core-components`, `openmetadata-ui`, `openmetadata-service`,
+  `openmetadata-dist` 순서로 `mvn install -DskipTests` 전부 성공 (pom.xml
+  `<skip>true</skip>` 임시 워크어라운드 적용 후 완료 시 정상 복구 확인,
+  `git status --porcelain` 클린).
+- `docker buildx build --platform linux/amd64 --load`로 이미지 빌드 성공,
+  `docker image inspect`로 `amd64` 아키텍처 확인.
+  `_result/openmetadata-server-kb-apc-sso-local.tar.gz` (약 450MB) 갱신 완료 —
+  이번 세션의 전체 변경사항(임퍼소네이션, 일반 유저 화면 단순화, kb_admin 통합,
+  delete_all_itmeta.py 버그 수정 등) 전부 포함.
+- **미완료**: 실제 Docker 스택에 배포해서 브라우저로 동작 확인은 아직 안 함 — 이미지
+  빌드까지만 완료.
+
+## 2026-10-16 (이어서) — 최종 amd64 이미지 재빌드 (2차)
+
+- 이전 빌드 이후 추가된 변경사항 전부 포함해서 재빌드: 사용자 전환 프론트엔드 UI,
+  계보 탭 admin 전용화, 조회 권한 Y/N 스타일 수정, PermissionDebugService/
+  TeamRepository 성능 개선, TeamsPage 중복 요청 제거, TagResource 시스템 태그
+  재시딩 중단.
+- `yarn run build` → `openmetadata-ui-core-components` → `openmetadata-ui` →
+  `openmetadata-service` → `openmetadata-dist` 순서로 `mvn install -DskipTests`
+  전부 성공 (pom.xml `<skip>true</skip>` 워크어라운드 적용 후 정상 복구 확인).
+- `docker buildx build --platform linux/amd64 --load` 성공,
+  `docker image inspect`로 amd64 확인 (474MB).
+  `_result/openmetadata-server-kb-apc-sso-local.tar.gz` (약 474MB) 갱신 완료.
+- **미완료**: 실제 배포 후 브라우저 동작 확인은 아직 안 함. 특히
+  `delete_system_tags-kb-cust.py`는 이 이미지가 실제 배포된 **이후에** 돌려야
+  영구 삭제 효과가 있음 — 순서 주의.
+
+## 2026-10-16 (이어서) — 최종 amd64 이미지 재빌드 (3차, "조회 가능 테이블" 검색 포함)
+
+- 추가된 변경: "조회 가능 테이블" 페이지 검색창 + 한글/영문 테이블명 동시 표시
+  (KbAccountTableAccessDaoKbCust/ResourceKbCust, UserAccessibleTables-kb-cust.tsx).
+- `yarn run build` → ui-core-components → ui → service → dist 순서로
+  `mvn install -DskipTests` 전부 성공, pom.xml 워크어라운드 정상 복구 확인.
+- `docker buildx build --platform linux/amd64 --load` 성공, amd64 확인 (489MB).
+  `_result/openmetadata-server-kb-apc-sso-local.tar.gz` 갱신 완료.
+- **미완료**: 실제 배포 후 브라우저 동작 확인 아직 안 함.

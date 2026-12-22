@@ -46,6 +46,11 @@
 | v1 | `custom/1.13.3-v2-instance-code-report-project-add` | ReportProject 연도 카드 표기·정렬 수정, 목록 체크박스 제거, 쿼리 편집창에서 보고서명/설명 수정 지원(서비스 필드 제거), 연관테이블/담당자 표시 |
 | v1 | `custom/1.13.3-v2-instance-code-report-project-add` | Team 상세 화면에 부서 주소/팩스/연락처/브랜치코드 표시 |
 | v1 | `custom/1.13.3-v2-instance-code-report-project-add` | 로컬 개발 MySQL 볼륨을 named volume으로 전환 (InnoDB 손상 방지) |
+| v1 | `custom/1.13.3-v2-instance-code-report-project-add` | User/Team 합성 이메일 도메인을 `@kb.datacatalog`로 통일, 화면에서 이메일 표시 전부 제거 |
+| v1 | `custom/1.13.3-v2-instance-code-report-project-add` | KB APC SSO 인증 연동 (백엔드 검증 로직) |
+| v2 | `custom/1.13.3-v2-instance-code-report-project-add` | 로그인 화면을 SSO 전용이 아닌 SSO/Basic 탭 분리 방식으로 재설계, 기존 admin Basic 로그인 유지 |
+| v1 | `custom/1.13.3-v2-instance-code-report-project-add` | 관리자가 사번으로 다른 유저 권한을 전환(임퍼소네이션)할 수 있도록 bot 전용 임퍼소네이션 프레임워크를 admin까지 확장 |
+| v1 | `custom/1.13.3-v2-instance-code-report-project-add` | 일반 유저 화면 단순화: 좌측 네비(인사이트/데이터마켓플레이스/거버넌스/설정/관찰가능성 일부) 및 상단바 도움말·알림 버튼을 admin 전용으로 제한, 프로필에서 페르소나 전환·상속된 역할 제거, "팀들"→"소속" 라벨 변경 |
 
 ## v1 — Sybase 데이터베이스 서비스 커넥터 추가
 
@@ -494,6 +499,17 @@ TABLE_SCHEMA 위젯 콘텐츠 자체) 최상단에 새 패널을 렌더링하는
 | `openmetadata-ui/.../locale/languages/ko-kr.json` | 위 21개 키의 실제 한국어 텍스트 (스크린샷 문구 그대로) |
 | `skills/kb-seed-sample-data/scripts/seed_sample_data.py` | `table-info-custom-properties` 서브커맨드(멱등) 추가, 기존 컬럼 속성 생성 로직과 공통 헬퍼로 통합 |
 
+## v2 — 범용 사용자 정의 속성 목록에서 테이블 변경이력(changeHistoryKbCust) 숨김
+
+`changeHistoryKbCust`는 JSON 배열을 직렬화한 문자열이라 범용 `CustomPropertyTable`(테이블
+상세 "사용자 정의 속성" 탭 + Explore 우측 패널 둘 다 공유)에 그대로 노출하면 읽을 수 없는
+raw JSON으로 보임 — 전용 모달(위 v1)이 이미 있으므로 두 화면 모두에서 숨김.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-ui/.../components/common/CustomPropertyTable/CustomPropertyTable.tsx` | `HIDDEN_CUSTOM_PROPERTY_NAMES` 필터 추가, 목록/우측패널/viewAll 링크/empty 체크 전부에 적용 |
+| `openmetadata-ui/.../components/Explore/EntitySummaryPanel/CustomPropertiesSection/CustomPropertiesSection.tsx` | 동일한 필터를 Explore 사이드패널 전용 컴포넌트에도 적용 |
+
 ## 신규 기능: 테이블 인덱스 탭 라인
 
 ## v1 — "테이블 인덱스" 탭 신규 추가
@@ -913,6 +929,21 @@ Team의 extension(HRIS 이관 데이터)에 담긴 주소/팩스번호/브랜치
 | `openmetadata-ui/.../components/Settings/Team/TeamDetails/TeamDetailsV1.tsx` | `TeamContactInfo` 컴포넌트 연결 |
 | `openmetadata-ui/.../pages/TeamsPage/TeamsPage.tsx` | Team 조회 시 `EXTENSION` 필드 포함하도록 수정 |
 
+## 신규 기능: Team 계층 시각화 (그래프/지도) 라인
+
+## v2 — Teams 페이지 성능 개선 + 계층 그래프/지도 뷰 추가
+
+부서/팀원이 많은 조직에서 Teams 상세 페이지 로딩이 느린 문제(팀 상세 조회 시 전체 멤버
+목록(`USERS` 필드)을 항상 함께 가져오던 것이 원인) 개선, 그리고 목록/계층 그래프/지도
+3가지 보기 모드 추가.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-ui/.../pages/TeamsPage/TeamsPage.tsx` | 팀 상세 조회에서 `USERS` 필드 제거(Group 타입 팀만 별도 경량 재조회), 하위팀 목록 조회에서 `OWNS`/`PARENTS` 필드 제거 |
+| `openmetadata-ui/.../components/Settings/Team/TeamDetails/TeamDetailsV1.tsx` | `deleteUserHandler` null-safety, 목록/계층/지도 3-way 뷰 토글(`Radio.Group`) 추가, 선택 상태 sessionStorage 유지 |
+| `openmetadata-ui/.../components/Settings/Team/TeamDetails/TeamDetailsV1.utils.tsx` | 팀원 수 카운트가 `users` 미조회 시 `userCount`로 폴백 |
+| `openmetadata-ui/src/main/resources/ui/src/locale/languages/*.json` | `label.map` 키 추가(전체 로케일 동기화) |
+
 ## 신규 기능: 로컬 개발 환경 안정화 라인
 
 ## v1 — MySQL 볼륨을 named volume으로 전환
@@ -924,3 +955,268 @@ Team의 extension(HRIS 이관 데이터)에 담긴 주소/팩스번호/브랜치
 | 파일 | 기능 |
 |---|---|
 | `docker/development/docker-compose.yml` | mysql 볼륨을 바인드 마운트에서 named volume(`mysql-data`)으로 변경 |
+
+## 신규 기능: 합성 이메일 도메인 통일 + 화면 노출 제거 라인
+
+## v1 — User/Team 합성 이메일을 `@kb.datacatalog`로 통일, 화면 노출 제거
+
+폐쇄망 운영이라 실제 이메일이 없음 — HRIS 이관 스크립트가 만들어 넣던 가짜 이메일
+도메인(`@kb-sample.local`)을 `@kb.datacatalog`로 통일하고, 이 값이 화면에 노출되던
+지점(내 프로필 카드, 사용자 CSV 일괄등록 결과표, 부서 상세 이메일 편집 UI)을 전부 제거.
+
+| 파일 | 기능 |
+|---|---|
+| `datahub/hris_user_to_openmetadata.py` | 합성 이메일 도메인 `@kb-sample.local` → `@kb.datacatalog` |
+| `datahub/hris_account_to_openmetadata.py` | 합성 이메일 도메인 `@kb-sample.local` → `@kb.datacatalog` |
+| `datahub/hris_group_to_openmetadata.py` | 부서(Team)에도 `{부서코드}@kb.datacatalog` 합성 이메일 신규 생성(기존엔 미설정) |
+| `openmetadata-ui/.../components/ProfileCard/ProfileSectionUserDetailsCard.component.tsx` | 내 프로필 카드의 이메일 표시 블록 제거 |
+| `openmetadata-ui/.../components/Settings/Team/UserImportResult/UserImportResult.component.tsx` | 사용자 CSV 일괄등록 결과 테이블의 Email 컬럼 제거 |
+| `openmetadata-ui/.../components/Settings/Team/TeamDetails/TeamsHeaderSection/TeamsInfo.component.tsx` | 부서 상세의 이메일 표시/편집 UI 전체 제거 (관련 미사용 상태·핸들러·import 정리) |
+
+## 신규 기능: KB APC SSO 전용 인증 라인
+
+## v1 — 로그인을 KB APC SSO 단일 경로로 전환, 자가가입 비활성화
+
+표준 OIDC/SAML이 아닌 KB 내부 APC SSO(리다이렉트 + 서버-투-서버 티켓 검증) 프로토콜 연동.
+`AuthServeletHandlerFactory`가 `kbApcSsoConfiguration.enabled=true`일 때 기존 provider
+switch보다 먼저 `KbApcSsoAuthServletHandlerKbCust`로 라우팅하도록 분기 추가(신규 파일은
+`KB-CUSTOM-NEW.md` 참고). 사번(empId)이 사전에 HRIS 이관으로 적재된 User와 일치해야만
+로그인 가능 — 자가가입 없음.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../OpenMetadataApplicationConfig.java` | `kbApcSsoConfiguration` YAML 블록 바인딩 필드/getter 추가 |
+| `openmetadata-service/.../security/AuthServeletHandlerFactory.java` | `kbApcSsoConfiguration.enabled=true`면 기존 provider switch보다 먼저 `KbApcSsoAuthServletHandlerKbCust`로 라우팅 |
+| `conf/openmetadata.yaml` | `authenticationConfiguration` 기본값은 원래의 Basic Auth 그대로 유지, 신규 `kbApcSsoConfiguration` 블록만 추가(v2에서 "SSO 전용" 시도를 "Basic과 공존"으로 재설계하며 기본값 되돌림) |
+
+## v2 — SSO를 "전용"이 아닌 "Basic과 공존"으로 재설계 (로그인 화면 탭 분리)
+
+v1에서 `authenticationConfiguration` 기본값을 SSO 전용(provider: custom-oidc 등)으로 바꿨더니,
+기존 admin Basic 로그인이 화면에서 아예 안 보이는 회귀가 발생 — 쿠버네티스 배포 환경에서
+발견. "SSO만 되게" 요구사항을 "SSO와 기존 Basic 로그인 둘 다, 탭으로 분리"로 변경. 백엔드는
+애초에 `/api/v1/auth/*`(SSO)와 `/api/v1/users/login`(Basic)이 별도 경로라 충돌 없이 공존
+가능했음 — 문제는 프런트가 `authConfig.provider` 값 하나로 SSO/Basic 중 하나만 렌더링하던
+것이었음.
+
+| 파일 | 기능 |
+|---|---|
+| `conf/openmetadata.yaml` | `authenticationConfiguration` 기본값을 원래(Basic Auth) 값으로 되돌림 |
+| `openmetadata-ui/.../pages/LoginPage/SignInPage.tsx` | `authConfig.provider` 기반 단일 분기 대신, 좌측 "SSO" / 우측 "아이디/비밀번호" 2개 탭을 항상 함께 표시하도록 재작성. SSO 탭은 `authConfig.provider`와 무관하게 `/api/v1/auth/login`으로 직접 리다이렉트 |
+| `openmetadata-ui/src/main/resources/ui/src/locale/languages/*.json` | `label.id-password` 키 추가(전체 로케일 동기화, ko-kr은 "아이디/비밀번호"로 별도 번역) |
+
+## v3 — 사용자 프로필에 "조회 가능 테이블" 탭 추가
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-ui/.../components/Settings/Users/Users.component.tsx` | 권한 탭 다음에 "조회 가능 테이블" 탭 추가 |
+| `openmetadata-ui/.../components/Settings/Users/Users.interface.ts` | `UserPageTabs.ACCESSIBLE_TABLES` 추가 |
+| `openmetadata-ui/src/main/resources/ui/src/locale/languages/*.json` | `label.accessible-table-plural` 키 추가(전체 로케일 동기화) |
+
+## v4 — [버그 수정] SSO 활성화 시 Basic 로그인(admin 포함) 전체 불가 회귀
+
+v2의 "`/api/v1/auth/*`(SSO)와 `/api/v1/users/login`(Basic)이 별도 경로라 충돌 없음"이라는
+서술이 틀렸음이 실제 쿠버네티스 배포에서 드러남 — 프런트의 아이디/비밀번호 폼은
+`/api/v1/users/login`이 아니라 `/api/v1/auth/login`에 POST함(`rest/auth-API.ts`의
+`loginAPIPath = '/auth/login'`). 이 엔드포인트는 Basic/LDAP POST 로그인과 SSO GET
+리다이렉트-시작이 공유하는 서블릿인데, `KB_APC_SSO_ENABLED=true`일 때
+`AuthServeletHandlerFactory`가 이 경로를 무조건 `KbApcSsoAuthServletHandlerKbCust`로
+교체해버려 admin의 Basic 로그인 POST까지 APC로 302 리다이렉트됨
+(`Location: http://.../sso/signin?agentId=...`). 재현: `KB_APC_SSO_ENABLED=true`로
+로컬 기동 후 `POST /api/v1/auth/login`(Basic 자격증명) → 302. 수정 후 동일 요청 → 200 +
+JWT 확인. GET(SSO 리다이렉트 시작)·refresh/logout(세션 소유 여부 체크)은 기존 동작 유지
+확인.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../security/AuthServeletHandlerFactory.java` | provider 기반 핸들러를 `resolveProviderHandler()`로 분리해 항상 먼저 계산하고, SSO 활성화 시 이를 `fallbackHandler`로 넘겨 `KbApcSsoAuthServletHandlerKbCust`를 감싸는 구조로 변경 |
+| `openmetadata-service/.../security/auth/KbApcSsoAuthServletHandlerKbCust.java` | `getInstance()`가 `fallbackHandler` 인자를 받도록 변경. `handleLogin()`은 GET(SSO 시작)만 처리하고 POST(Basic/LDAP)는 fallback으로 위임. `handleRefresh()`/`handleLogout()`은 세션에 `SESSION_USERNAME`(우리가 만든 SSO 세션)이 있을 때만 처리하고, 아니면 fallback으로 위임 |
+
+## v5 — 계정/테이블 접근 권한을 User extension blob에서 전용 조회 테이블로 분리 (HRIS 적재 속도 개선)
+
+유저 2만명 규모에서 계정/테이블 매핑을 `extension.kbAccountsKbCust`에 JSON blob으로 저장하던
+방식이 두 가지 문제: (1) `find_table_fqn`이 (서버,스키마,테이블) 조합마다 ES 검색을 1건씩
+순차 호출해 조회만 1시간 이상 소요, (2) 유저당 테이블 수가 많으면 User PUT payload가
+MB 단위로 커져 적재/조회 모두 느려짐. `kb_account_table_access_kb_cust` 전용 테이블
+도입(`KB-CUSTOM-NEW.md` 참고)과 함께 적재 스크립트를 재작성.
+
+| 파일 | 기능 |
+|---|---|
+| `_result/hris_user_to_openmetadata.py` | `find_table_fqn`(per-row ES 검색) 제거 → `build_table_index()`로 전체 테이블을 한 번만 페이지네이션 조회해 메모리 dict 구성 후 순수 로컬 조인(`build_access_grants`)으로 대체. `build_users()`에서 `kbAccountsKbCust` extension 쓰기 제거(User payload 축소). 권한 매핑은 `sync_access_grants()`가 `/kbAccountTableAccess/sync`로 청크 단위(5000행) bulk 적재. 11번째 줄 `kㄱb_config`(한글 자모 오타) → `kb_config` 수정 |
+| `openmetadata-ui/.../components/Settings/Users/Users.component.tsx` | `UserAccessibleTables`에 `kbAccountsValue`(extension blob) 대신 `empId` prop 전달로 변경 |
+
+## v6 — HRIS 적재 단계별 진행상황/소요시간 로깅 + 최종 User upsert 시 사번 출력
+
+| 파일 | 기능 |
+|---|---|
+| `_result/hris_user_to_openmetadata.py` | `main()` 시작 시 전체 8단계 목록 출력(`print_ingestion_steps`), 각 단계를 `StepTimer` 컨텍스트매니저로 감싸 시작/종료(소요 분) 로그 출력, `put_many(log_field=...)`로 User upsert 시 각 사번(`name`)의 성공/실패를 건별 출력. (`kb_permissions` import 누락으로 깨져있던 줄도 같이 수정)
+
+## v7 — HRIS 적재 메모리 사용량 축소 (유저 2만명+, 계정/권한 쿼리가 매우 무거움)
+
+`account_and_permission` 쿼리 결과(계정×테이블×직원 조합, 유저 수보다 훨씬 많을 수 있음)를
+전부 리스트로 모은 뒤 dedup set까지 만들어 들고 있던 구조와, User 2만명분 payload를 전부
+리스트에 쌓은 뒤 한 번에 PUT하던 구조를 모두 스트리밍/배치 방식으로 변경 — 피크 메모리가
+전체 결과 건수가 아니라 고정된 배치/청크 크기에 비례하도록 함.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../jdbi3/KbAccountTableAccessDaoKbCust.java` | `insertBatch`를 `INSERT ... ON DUPLICATE KEY UPDATE`로 변경 — 중복 grant 행이 와도 서버가 그냥 무시(동일 값으로 재업데이트)하므로 Python 쪽에서 전체 dedup set을 들고 있을 필요가 없어짐. (처음엔 `INSERT IGNORE`로 시도했으나 MySQL 드라이버의 멀티밸류 배치 재작성과 맞물려 같은 배치 안에 중복이 있으면 `BatchUpdateException`이 나는 것을 로컬 테스트로 발견, `ON DUPLICATE KEY UPDATE`로 교체해 해결 확인) |
+
+## v8 — HRIS 적재를 3단계 독립 스크립트로 분리 (TimeoutError 방지 + 재시도)
+
+`hris_user_to_openmetadata.py` 단일 스크립트를 `1_setup_policies_and_properties.py` →
+`2_upsert_users.py` → `3_sync_account_access.py` 3개로 분리. 오케스트레이터(Airflow 등)의
+task 단위 타임아웃이 전체 파이프라인이 아니라 각 단계에만 걸리게 되고, 모든 쓰기가
+idempotent PUT이라 한 단계가 실패해도 그 단계만 재실행하면 됨. 공통 로직(`OMClient`,
+`StepTimer` 등)은 `hris_common.py`로 분리.
+
+| 파일 | 기능 |
+|---|---|
+| `_result/hris_common.py` (신규, `hris_user_to_openmetadata.py` 대체) | `OMClient`에 `urllib3.Retry`(502/503/504, GET/PUT에 한해 3회 지수 백오프) 장착 — 일시적 네트워크 블립/서버 과부하로 `TimeoutError`/`ConnectionError`가 바로 전체 실행을 죽이지 않도록 함. 단건 호출과 대량 배치(2000 User/5000 grant) 호출의 타임아웃을 분리(`request_timeout` 60s / `bulk_timeout` 300s). `build_table_index`/`stream_sync_access_grants`/`ensure_custom_properties`/`get_kb_corp_user_fields`/`resolve_team_id` 등 3단계 공용 함수, role_ids 캐시 파일 저장/로드(`save_role_ids`/`load_role_ids`) |
+| `_result/1_setup_policies_and_properties.py` (신규) | 커스텀 속성 보장 + 정책/역할 생성, role_ids를 `role_ids.json`에 캐시 |
+| `_result/2_upsert_users.py` (신규) | `role_ids.json` 로드 후 HRIS 파일 로드 + 분석가 조회 + User upsert(배치) |
+| `_result/3_sync_account_access.py` (신규) | 계정/권한 쿼리 조회 + 테이블 인덱싱 + 접근 권한 그랜트 동기화(스트리밍), 1/2단계와 독립적으로 재실행 가능 |
+
+## v9 — [버그 수정] 임시 로그인(사번+1111)이 `KB_TEMP_LOGIN_ENABLED=true`로도 작동 안 함
+
+`BasicAuthenticator.java`에 추가했던 "사번 + 비밀번호 1111" 임시 로그인 우회 기능(실제 APC
+agentId 발급 전까지 쓰는 테스트용, env var로 켜고 끔)이 처음부터 동작하지 않았던 버그.
+`BasicAuthServletHandler.parseLoginRequest()`가 `/api/v1/auth/login` POST 요청의
+비밀번호를 base64 디코딩한 뒤 `BasicAuthenticator.loginUser()`에 넘기는데(실제 BCrypt
+비교도 평문 기준), `validatePassword()`의 우회 체크는 디코딩 전 base64 문자열
+(`TEMP_LOGIN_PASSWORD_B64 = "MTExMQ=="`)과 비교하고 있어서 `env var`를 켜도 항상
+불일치 → 절대 우회되지 않았음.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../security/auth/BasicAuthenticator.java` | 클래스 로드 시 `TEMP_LOGIN_PASSWORD_B64`를 한 번 평문으로 디코딩해 `TEMP_LOGIN_PASSWORD_PLAIN`에 저장, `validatePassword()`의 비교 대상을 이걸로 변경 |
+
+**검증**: 로컬에서 `KB_TEMP_LOGIN_ENABLED=true`로 기동 → 테스트 유저(사번 `9999999`,
+비밀번호 미설정) 생성 → `POST /api/v1/auth/login`에 `{"email":"9999999","password":"MTExMQ=="}`
+→ 수정 전 실패하던 게 수정 후 200 + JWT 정상 발급 확인. 틀린 비밀번호는 여전히 거부됨,
+admin 로그인(BCrypt 경로)도 회귀 없이 정상 동작 확인. 테스트 유저 삭제로 정리.
+
+## v10 — [버그 수정] `3_sync_account_access.py`가 Oracle 전체 결과를 한 번에 메모리에 올려 OOM
+
+실제 운영 환경(ingestion pod)에서 재현된 OOM(`exit code 137`) 보고. `stream_sync_access_grants`가
+OpenMetadata로 보내는 쪽은 청크 단위로 스트리밍하지만, 그 입력(`account_rows`)을
+`get_data_from_oracle(query_source_data_account_from_itmeta["account_and_permission"])` 단
+한 번 호출로 받고 있어서, 애초에 **Oracle 쪽에서부터 전체 결과가 통째로 Python 리스트에
+적재**된 뒤에야 스트리밍이 시작되는 구조였음 — 테이블 인덱스(51974개, ~9.6분)까지 메모리에
+같이 떠있는 상태에서 "접근 권한 그랜트 동기화" 단계 진입 직후 pod가 죽는 것으로 재현됨.
+
+| 파일 | 기능 |
+|---|---|
+| `_result/hris_common.py` | `fetch_oracle_rows_in_chunks()` 추가 — `account_and_permission` 쿼리를 OFFSET/FETCH로 페이지(기본 5만 행)씩 끊어서 `get_data_from_oracle()`을 여러 번 호출하는 제너레이터. `itmeta_to_openmetadata.py`의 `fetch_oracle_chunks` 패턴과 동일. 오프셋 페이징 안정성을 위해 명시적 `ORDER BY`를 호출부에서 덧붙임(원본 쿼리엔 ORDER BY 없음) |
+| `_result/3_sync_account_access.py` | `account_rows`를 리스트 대신 `fetch_oracle_rows_in_chunks()` 제너레이터로 교체 — `stream_sync_access_grants`가 이미 "모든 iterable 허용" 설계였어서 호출부 교체만으로 전체 파이프라인이 끝까지 스트리밍됨. `--oracle-fetch-size` CLI 옵션 추가(기본 50000). 테이블 인덱싱을 먼저 하도록 단계 순서/설명도 정리 |
+
+**오프라인 검증**: 가짜 `get_data_from_oracle`로 페이징 로직 단위 테스트 — 7행/청크3(나머지
+있음), 6행/청크3(정확히 나누어떨어짐), 빈 결과 3가지 케이스 모두 정확한 행 집합과 호출
+횟수로 통과. 실제 Oracle/운영 pod 재현 테스트는 로컬 환경 제약상 수행하지 못함 — 다음 실제
+적재 시 메모리 사용량 모니터링 필요.
+
+## v11 — [버그 수정] `/kbAccountTableAccess/sync`가 성공해도 빈 바디를 반환해 Python 클라이언트가 JSONDecodeError
+
+v10 수정을 실제 운영 pod에 반입해 재실행했더니, 테이블 인덱싱은 통과했지만 그랜트 동기화
+PUT에서 바로 실패. 서버 접근 로그를 직접 받아보니 `"PUT .../sync HTTP/1.1" 200 0 ... 785` —
+**상태코드 200, 정상 처리(785ms)인데 응답 바이트 수가 0**. OOM이나 서버 크래시가 아니라,
+`KbAccountTableAccessResourceKbCust.sync()`가 `Response.ok().build()`로 빈 바디를 반환하고
+있었는데, 공유 Python `OMClient.put()`은 2xx 응답에 대해 항상 `r.json()`을 호출하도록 되어
+있어 빈 바디를 파싱하려다 `JSONDecodeError`가 난 것. 다른 모든 PUT(users/policies/roles)은
+엔티티 JSON을 돌려줘서 문제가 없었는데 이 엔드포인트만 빠뜨렸던 순수 구현 누락.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../resources/teams/KbAccountTableAccessResourceKbCust.java` | `sync()`가 `Response.ok(new SyncResponse(받은 건수)).build()`로 JSON 바디를 반환하도록 변경 |
+
+**검증**: 로컬에서 `PUT /sync` 호출 → `Invoke-WebRequest`로 응답 바이트 수 14, 바디
+`{"received":1}` 확인. `Invoke-RestMethod`(= Python `r.json()`과 동일한 파싱 경로)로도
+정상 파싱되어 `.received` 필드 접근 성공 — 이전엔 여기서 바로 예외가 났을 상황이 통과함을
+확인. 테스트 데이터 정리 후 amd64 이미지 재빌드.
+
+## v12 — [버그 수정] OpenMetadata 코어: `/users/bulk` UPDATE 시 "Invalid field name authenticationMechanism"
+
+운영 pod에서 `2_hris_user.py` 실행 중 `PUT /users/bulk`가 400 `{"code":400,"message":
+"Invalid field name authenticationMechanism"}`로 실패. User가 신규 생성(create)일 때는
+안 나고 **이미 존재하는 User를 bulk로 다시 업데이트**할 때만 재현됨 — 신규 생성만 테스트하고
+업데이트 경로는 테스트 못 했던 맹점.
+
+**원인**: 이건 제가 만든 `/users/bulk`(KB Custom, v3)가 아니라 **OpenMetadata 코어 자체의
+버그**. `UserRepository.USER_UPDATE_FIELDS`(="profile,roles,teams,authenticationMechanism,...")
+는 생성 시점에 검증 없이 문자열을 그대로 파싱해서 `putFields`에 저장되는데(원래 호출부들은
+이걸 검증 없이 사용), 코어의 `EntityRepository.getBulkUpdateInheritanceFields()`(bulk
+UPDATE 경로, `bulkUpdateEntities`에서 호출)가 이 `putFields`를 **검증하는**
+`new Fields(allowedFields, bulkFields)` 생성자에 그대로 넣어버림. `authenticationMechanism`은
+보호 필드라 일반 `allowedFields`엔 의도적으로 빠져있어서 여기서 예외가 남. 이 버그는
+User뿐 아니라 **bulk UPDATE를 쓰는 모든 엔티티 타입**(Table 포함, 코어가 원래 제공하던 것)에
+잠재적으로 영향을 줄 수 있음 — 다만 지금까지의 Table bulk 테스트는 전부 신규 생성(create)만
+거쳤어서 안 걸렸을 뿐.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../jdbi3/EntityRepository.java` | `getBulkUpdateInheritanceFields()`에서 `putFields`를 `allowedFields`로 미리 필터링한 뒤 `Fields` 생성자에 넣도록 수정 (inheritable 필드 루프가 이미 쓰던 것과 동일한 패턴) |
+
+**검증**: 로컬에서 실제 실패 시나리오 재현 — 유저 1명 bulk 생성(성공) → **같은 유저를 다시
+bulk로 업데이트**(수정 전엔 여기서 400) → 수정 후 정상 성공 확인, `displayName`이 실제로
+바뀐 것까지 확인(단순 200 응답이 아니라 실제 반영됨을 검증). Team bulk도 생성+업데이트
+라운드트립 재검증 — 원래 문제 없었음(Team엔 보호 필드가 없어서) 확인, 회귀 없음.
+amd64 이미지 재빌드.
+
+## 관리자 사용자 전환(임퍼소네이션)
+
+OpenMetadata 1.13.3 코어에 이미 구현돼 있던 bot 전용 임퍼소네이션 프레임워크(JWT
+`impersonatedUser` 클레임, `ImpersonationContext` 스레드로컬, 엔티티/변경이벤트/감사로그의
+`impersonatedBy` 필드)를 admin 사람 유저까지 확장. 대상 유저 권한으로 쓰기 작업을 수행하되
+`impersonatedBy` 필드에 실제 수행자(admin)가 항상 별도로 남아 감사 추적 가능.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../security/DefaultAuthorizer.java` | `checkImpersonationAuthorization`/`authorizeImpersonation`이 bot뿐 아니라 isAdmin 유저도 전환 주체로 허용 |
+| `openmetadata-service/.../security/JwtFilter.java` | 토큰 자체의 `impersonatedUser` 클레임을 읽어 `impersonatedBy`를 채우도록 수정 (기존엔 bot 전용 `X-Impersonate-User` 헤더 경로만 지원) |
+| `openmetadata-service/.../resources/teams/UserResource.java` | `POST /users/impersonate/{name}` 신규 엔드포인트(admin 전용) — 사번으로 대상 유저 조회 후 1시간 임퍼소네이션 JWT 발급 |
+
+## 일반 유저 화면 단순화 + 전반 버그 수정
+
+내부 KB 전용 배포 범위에 맞춰 일반 유저에게 불필요한 엔터프라이즈 SaaS 기능을 숨기고,
+코드 감사 중 발견한 버그 수정.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-ui/.../constants/LeftSidebar.constants.ts` | 인사이트/데이터마켓플레이스/거버넌스/설정, 관찰가능성 하위 중 인시던트매니저·알림·테스트라이브러리에 `adminOnly` 플래그 추가 (데이터품질만 일반 유저 유지) |
+| `openmetadata-ui/.../components/MyData/LeftSidebar/LeftSidebar.interface.ts` | `LeftSidebarItem`에 `adminOnly?: boolean` 추가 |
+| `openmetadata-ui/.../components/MyData/LeftSidebar/LeftSidebar.component.tsx` | `isAdminUser`로 `adminOnly` 항목(설정 포함) 필터링 |
+| `openmetadata-ui/.../components/NavBar/NavBar.tsx` | 알림 벨·도움말(?) 드롭다운을 admin 전용으로 제한, 버전 알림 하드코딩 문자열을 i18n으로 수정 |
+| `openmetadata-ui/.../components/Settings/Users/UserProfileIcon/UserProfileIcon.component.tsx` | 프로필 드롭다운에서 "페르소나 전환"/"상속된 역할" 메뉴 제거, "팀들"→"소속" 라벨 변경, `listItems.length ?? 0 > sizeLimit` 연산자 우선순위 버그 수정 |
+| `openmetadata-ui/.../components/Settings/Users/UsersProfile/UserProfileRoles/UserProfileRoles.component.tsx` | 프로필 페이지에서 "상속된 역할" 카드 제거 |
+| `openmetadata-ui/.../components/Settings/Users/Users.component.tsx` | 프로필 페이지에서 "페르소나" 카드 제거 |
+| `openmetadata-ui/.../components/Settings/Users/UsersProfile/UserProfileTeams/UserProfileTeams.component.tsx` | "팀들"→"소속" 라벨 변경, `useMemo` 의존성 배열에서 의미없는 함수 참조 제거 |
+| `openmetadata-ui/.../locale/languages/*.json` (17개) | `label.kb-affiliation-kb-cust`("소속"), `message.new-version-available`, `message.refresh-for-seamless-experience` 키 추가 |
+
+## 조직/권한 조회 성능 + UI 추가 개선 (2026-10-16)
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../security/policyevaluator/PermissionDebugService.java` | 프로필 "권한" 탭이 매우 느렸던 원인 수정 — 팀 계층을 올라가며 동일 팀/역할/정책을 반복 조회하던 것을 호출 1회당 캐시(Map)로 중복 제거, 이미 처리한 팀의 하위트리는 재방문하지 않도록 가드 추가 |
+| `openmetadata-service/.../jdbi3/TeamRepository.java` | "조직 들어가면 오래 걸림" 원인 수정 — `userCount` 계산이 전체 하위 조직을 팀 1개당 쿼리 1번씩 재귀 조회하던 것을, 계층 레벨별 배치 조회(O(깊이))로 변경 |
+| `openmetadata-ui/.../pages/TeamsPage/TeamsPage.tsx` | 팀 상세 진입 시 `userCount`를 두 번(basic+advanced) 중복 요청하던 것을 한 번으로 축소 |
+| `openmetadata-ui/.../constants/LeftSidebar.constants.ts` | 계보(Lineage) 탭도 admin 전용으로 전환 |
+| `openmetadata-ui/.../components/DataAssets/TableAccessIndicator-kb-cust.tsx` | "조회 권한" 표시를 antd Tag → 다른 Y/N 필드(외부데이터여부 등)와 동일한 플레인 텍스트 스타일로 통일, "있음/없음" → "Y/N" |
+
+## 시스템 기본 태그(Tier/PII/PersonalData/Certification) 재생성 중단 (2026-10-16)
+
+Explore "거버넌스" 카테고리에 항상 뜨던 기본 태그들 — PVC를 지워도 서버 재부팅 시
+`TagResource.initialize()`가 시드 JSON에서 없으면 자동 재생성하도록 설계돼 있어서
+계속 돌아왔음. 커스텀 태그/분류 생성 기능 자체는 그대로 둔 채 이 4개 시스템
+분류만 재생성 대상에서 제외.
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../resources/tags/TagResource.java` | `SKIPPED_SEED_CLASSIFICATIONS_KB_CUST` (Tier/PII/PersonalData/Certification) 추가 — `initialize()`가 이 4개는 더 이상 시딩하지 않음 |
+
+## "조회 가능 테이블" 페이지 검색 + 한글/영문 테이블명 동시 표시 (2026-10-16)
+
+| 파일 | 기능 |
+|---|---|
+| `openmetadata-service/.../jdbi3/KbAccountTableAccessDaoKbCust.java` | `listByEmpIdAndSearch`/`countByEmpIdAndSearch` 추가 — tableFqn/accountId LIKE 검색 |
+| `openmetadata-service/.../resources/teams/KbAccountTableAccessResourceKbCust.java` | `search` 쿼리파람 추가, 페이지 단위로 테이블 displayName(한글명)을 배치 조회해서 응답에 포함 |
+| `openmetadata-ui/.../rest/kbAccountTableAccessAPI-kb-cust.ts` | `search` 파라미터, `tableDisplayName` 필드 추가 |
+| `openmetadata-ui/.../components/Settings/Users/UsersProfile/UserAccessibleTables-kb-cust.tsx` | 검색창 추가(디바운스), 한글명+영문FQN 같이 표시 (한글명 없으면 FQN만) |

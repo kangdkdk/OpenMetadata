@@ -211,6 +211,16 @@ docs/superpowers/*
 
 # Exported Docker image archives (built locally for offline/internal-network deployment)
 /docker-images-amd64/
+/_result/
 
 # Local machine PATH shims (e.g. antlr4-tools launcher workaround) — not repo content
 /.local-bin/
+
+# Large local-only working artifacts — DB backups, zipped result bundles, and before/after
+# doc exports. Not repo content; too large/environment-specific to commit.
+/mysql-backup/
+/_kb_before_after/
+/_result.zip
+
+# Legacy pre-_result/ingestion_api/ scripts, superseded - kept locally for reference only.
+/datahub/
