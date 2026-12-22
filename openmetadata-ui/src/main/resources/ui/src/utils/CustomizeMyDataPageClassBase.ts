@@ -131,20 +131,17 @@ class CustomizeMyDataPageClassBase {
     y: 2,
   };
 
+  // Activity Feed / KPI / Total Data Assets (the count summary widget)
+  // are intentionally left out of the default landing page - only the
+  // asset-browsing (DATA_ASSETS), My Data, and Following widgets show up
+  // for a user/persona with no saved DocStore layout yet, one row of the
+  // 3-column grid, evenly sized.
   defaultLayout: Array<WidgetConfig> = [
-    {
-      h: this.landingPageWidgetDefaultHeights.activityFeed,
-      i: LandingPageWidgetKeys.ACTIVITY_FEED,
-      w: 1,
-      x: 0,
-      y: 0,
-      static: false,
-    },
     {
       h: this.landingPageWidgetDefaultHeights.DataAssets,
       i: LandingPageWidgetKeys.DATA_ASSETS,
       w: 1,
-      x: 1,
+      x: 0,
       y: 0,
       static: false,
     },
@@ -152,24 +149,8 @@ class CustomizeMyDataPageClassBase {
       h: this.landingPageWidgetDefaultHeights.myData,
       i: LandingPageWidgetKeys.MY_DATA,
       w: 1,
-      x: 2,
-      y: 0,
-      static: false,
-    },
-    {
-      h: this.landingPageWidgetDefaultHeights.kpi,
-      i: LandingPageWidgetKeys.KPI,
-      w: 1,
-      x: 0,
-      y: 1,
-      static: false,
-    },
-    {
-      h: this.landingPageWidgetDefaultHeights.totalAssets,
-      i: LandingPageWidgetKeys.TOTAL_DATA_ASSETS,
-      w: 1,
       x: 1,
-      y: 1,
+      y: 0,
       static: false,
     },
     {
@@ -177,7 +158,7 @@ class CustomizeMyDataPageClassBase {
       i: LandingPageWidgetKeys.FOLLOWING,
       w: 1,
       x: 2,
-      y: 1,
+      y: 0,
       static: false,
     },
   ];

@@ -10,56 +10,19 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-import { AxiosError } from 'axios';
-import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
-import ErrorPlaceHolder from '../../components/common/ErrorWithPlaceholder/ErrorPlaceHolder';
-import Loader from '../../components/common/Loader/Loader';
-import { ERROR_PLACEHOLDER_TYPE } from '../../enums/common.enum';
 import { useFqn } from '../../hooks/useFqn';
-import { getInstanceCodeByFqn } from '../../rest/instanceCodeAPI-kb-cust';
 import { getInstanceCodeGroupPath } from '../../utils/RouterUtils';
-import { showErrorToast } from '../../utils/ToastUtils';
 
 /**
- * Individual InstanceCode entities are rows within a code group. There is no
- * standalone single-code view — visiting a code's own URL (e.g. from Explore
- * search results) redirects to its group's table page.
+ * One InstanceCode entity is already one full instance (its code values are
+ * embedded), so its own fqn is exactly what the group page looks entities up
+ * by (getInstanceCodeByFqn) — this route is just an alias to it.
  */
 const InstanceCodeDetailsPage = () => {
   const { fqn: instanceCodeFqn } = useFqn();
-  const [codeGroup, setCodeGroup] = useState<string>();
-  const [isLoading, setIsLoading] = useState(true);
-  const [isError, setIsError] = useState(false);
 
-  useEffect(() => {
-    const fetchInstanceCode = async () => {
-      setIsLoading(true);
-      try {
-        const data = await getInstanceCodeByFqn(instanceCodeFqn);
-        setCodeGroup(data.codeGroup);
-      } catch (error) {
-        setIsError(true);
-        showErrorToast(error as AxiosError);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    if (instanceCodeFqn) {
-      fetchInstanceCode();
-    }
-  }, [instanceCodeFqn]);
-
-  if (isLoading) {
-    return <Loader />;
-  }
-
-  if (isError || !codeGroup) {
-    return <ErrorPlaceHolder type={ERROR_PLACEHOLDER_TYPE.CUSTOM} />;
-  }
-
-  return <Navigate replace to={getInstanceCodeGroupPath(codeGroup)} />;
+  return <Navigate replace to={getInstanceCodeGroupPath(instanceCodeFqn)} />;
 };
 
 export default InstanceCodeDetailsPage;

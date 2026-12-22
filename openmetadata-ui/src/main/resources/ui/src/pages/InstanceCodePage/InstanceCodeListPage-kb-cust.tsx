@@ -21,43 +21,77 @@ import { useTitleAndCount } from '../../components/common/atoms/navigation/useTi
 import EntityListingTable from '../../components/common/EntityListingTable/EntityListingTable.component';
 import { ColumnDef } from '../../components/common/EntityListingTable/EntityListingTable.interface';
 import ErrorPlaceHolder from '../../components/common/ErrorWithPlaceholder/ErrorPlaceHolder';
+import NextPrevious from '../../components/common/NextPrevious/NextPrevious';
+import { PagingHandlerParams } from '../../components/common/NextPrevious/NextPrevious.interface';
 import OwnerAvatarGroup from '../../components/common/OwnerAvatarGroup/OwnerAvatarGroup-kb-cust';
+import {
+  PAGE_SIZE_BASE,
+  PAGE_SIZE_LARGE,
+  PAGE_SIZE_MEDIUM,
+} from '../../constants/constants';
 import { ERROR_PLACEHOLDER_TYPE } from '../../enums/common.enum';
+import { CursorType } from '../../enums/pagination.enum';
 import { InstanceCode } from '../../generated/entity/data/instanceCode-kb-cust';
+import { Paging } from '../../generated/type/paging';
 import { getInstanceCodes } from '../../rest/instanceCodeAPI-kb-cust';
 import { parseInstanceCodeOwners } from '../../utils/InstanceCodeOwnerUtils-kb-cust';
 import { getInstanceCodeGroupPath } from '../../utils/RouterUtils';
 import { showErrorToast } from '../../utils/ToastUtils';
 
-const sortInstanceCodes = (instanceCodes: InstanceCode[]) =>
-  [...instanceCodes].sort((a, b) => a.codeGroup.localeCompare(b.codeGroup));
+const INITIAL_PAGING: Paging = { total: 0 };
 
 const InstanceCodeListPage = () => {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const [instanceCodes, setInstanceCodes] = useState<InstanceCode[]>([]);
+  const [paging, setPaging] = useState<Paging>(INITIAL_PAGING);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_MEDIUM);
+  const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
 
-  const fetchInstanceCodes = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await getInstanceCodes({ limit: 200 });
-      setInstanceCodes(response.data);
-    } catch (error) {
-      showErrorToast(error as AxiosError);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchInstanceCodes = useCallback(
+    async (cursorParams?: { after?: string; before?: string }) => {
+      setLoading(true);
+      try {
+        const response = await getInstanceCodes({
+          limit: pageSize,
+          after: cursorParams?.after,
+          before: cursorParams?.before,
+        });
+        setInstanceCodes(response.data);
+        setPaging(response.paging ?? INITIAL_PAGING);
+      } catch (error) {
+        showErrorToast(error as AxiosError);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [pageSize]
+  );
 
   useEffect(() => {
+    setCurrentPage(1);
     fetchInstanceCodes();
-  }, [fetchInstanceCodes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageSize]);
 
-  const sortedInstanceCodes = useMemo(
-    () => sortInstanceCodes(instanceCodes),
-    [instanceCodes]
+  const handlePaging = useCallback(
+    ({ cursorType, currentPage: requestedPage }: PagingHandlerParams) => {
+      if (cursorType === CursorType.AFTER && paging?.after) {
+        setCurrentPage(requestedPage);
+        fetchInstanceCodes({ after: paging.after });
+      }
+      if (cursorType === CursorType.BEFORE && paging?.before) {
+        setCurrentPage(requestedPage);
+        fetchInstanceCodes({ before: paging.before });
+      }
+    },
+    [fetchInstanceCodes, paging]
   );
+
+  const handlePageSizeChange = useCallback((size: number) => {
+    setPageSize(size);
+  }, []);
 
   const { breadcrumbs } = useBreadcrumbs({
     items: [
@@ -76,13 +110,17 @@ const InstanceCodeListPage = () => {
 
   const { titleAndCount } = useTitleAndCount({
     titleKey: 'label.instance-code-plural-kb-cust',
-    count: sortedInstanceCodes.length,
+    count: paging.total,
     loading,
   });
 
   const handleRowClick = useCallback(
     (instanceCode: InstanceCode) => {
-      navigate(getInstanceCodeGroupPath(instanceCode.codeGroup));
+      // codeGroup (업무인스턴스식별자) is not always unique - the same
+      // codeGroup can have multiple entities when 인스턴스표준구분 differs.
+      // Only `name` is guaranteed unique, and that's what the detail page
+      // looks the entity up by (getInstanceCodeByFqn).
+      navigate(getInstanceCodeGroupPath(instanceCode.name));
     },
     [navigate]
   );
@@ -125,7 +163,7 @@ const InstanceCodeListPage = () => {
   );
 
   const content = useMemo(() => {
-    if (!loading && sortedInstanceCodes.length === 0) {
+    if (!loading && instanceCodes.length === 0) {
       return (
         <ErrorPlaceHolder
           className="tw:border-none"
@@ -142,7 +180,7 @@ const InstanceCodeListPage = () => {
         ariaLabel={t('label.instance-code-plural-kb-cust')}
         columns={columns}
         disableSelection={true}
-        entities={sortedInstanceCodes}
+        entities={instanceCodes}
         loading={loading}
         renderCell={renderCell}
         selectedEntities={[]}
@@ -151,7 +189,7 @@ const InstanceCodeListPage = () => {
         onSelectAll={() => {}}
       />
     );
-  }, [loading, sortedInstanceCodes, columns, renderCell, handleRowClick, t]);
+  }, [loading, instanceCodes, columns, renderCell, handleRowClick, t]);
 
   return (
     <Box className="tw:p-6" direction="col" gap={4}>
@@ -165,6 +203,23 @@ const InstanceCodeListPage = () => {
           {titleAndCount}
         </Box>
         {content}
+        {instanceCodes.length > 0 && (
+          <Box className="tw:px-6 tw:py-4 tw:border-t tw:border-secondary">
+            <NextPrevious
+              currentPage={currentPage}
+              isLoading={loading}
+              pageSize={pageSize}
+              pageSizeOptions={[
+                PAGE_SIZE_BASE,
+                PAGE_SIZE_MEDIUM,
+                PAGE_SIZE_LARGE,
+              ]}
+              paging={paging}
+              pagingHandler={handlePaging}
+              onShowSizeChange={handlePageSizeChange}
+            />
+          </Box>
+        )}
       </Card>
     </Box>
   );

@@ -19,6 +19,7 @@ import {
   Typography,
 } from '@openmetadata/ui-core-components';
 import { Copy01 } from '@untitledui/icons';
+import { Button as AntdButton } from 'antd';
 import { AxiosError } from 'axios';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -30,16 +31,13 @@ import OwnerAvatarGroup from '../../components/common/OwnerAvatarGroup/OwnerAvat
 import { NO_DATA } from '../../constants/constants';
 import { ERROR_PLACEHOLDER_TYPE } from '../../enums/common.enum';
 import { EntityType } from '../../enums/entity.enum';
+import { SearchIndex } from '../../enums/search.enum';
 import { InstanceCode } from '../../generated/entity/data/instanceCode-kb-cust';
-import {
-  Column,
-  Table as TableEntity,
-} from '../../generated/entity/data/table';
-import { EntityReference } from '../../generated/entity/type';
+import { Table as TableEntity } from '../../generated/entity/data/table';
 import { useClipboard } from '../../hooks/useClipBoard';
 import { useFqn } from '../../hooks/useFqn';
 import { getInstanceCodeByFqn } from '../../rest/instanceCodeAPI-kb-cust';
-import { getTableList } from '../../rest/tableAPI';
+import { searchQuery } from '../../rest/searchAPI';
 import entityUtilClassBase from '../../utils/EntityUtilClassBase';
 import {
   parseInstanceCodeDefinition,
@@ -47,6 +45,7 @@ import {
   parseInstanceCodeStandardClassification,
 } from '../../utils/InstanceCodeOwnerUtils-kb-cust';
 import { showErrorToast, showSuccessToast } from '../../utils/ToastUtils';
+import { ReactComponent as InstanceCodeIcon } from '../../assets/svg/codeOutline.svg';
 
 interface RelatedTableMatch {
   table: TableEntity;
@@ -55,26 +54,30 @@ interface RelatedTableMatch {
 
 const InstanceCodeGroupDetailsPage = () => {
   const { t } = useTranslation();
-  const { fqn: codeGroup } = useFqn();
+  // The route param is the entity's own unique `name` (not `codeGroup` -
+  // codeGroup/업무인스턴스식별자 isn't always unique, since the same
+  // codeGroup can have multiple entities when 인스턴스표준구분 differs).
+  const { fqn: instanceCodeFqn } = useFqn();
 
   const [instanceCode, setInstanceCode] = useState<InstanceCode>();
   const [loading, setLoading] = useState(true);
   const [relatedTables, setRelatedTables] = useState<RelatedTableMatch[]>([]);
   const [relatedTablesLoading, setRelatedTablesLoading] = useState(true);
+  const [showAllRelatedTables, setShowAllRelatedTables] = useState(false);
 
   const { onCopyToClipBoard } = useClipboard('');
 
   const fetchInstanceCode = useCallback(async () => {
     setLoading(true);
     try {
-      const response = await getInstanceCodeByFqn(codeGroup);
+      const response = await getInstanceCodeByFqn(instanceCodeFqn);
       setInstanceCode(response);
     } catch (error) {
       showErrorToast(error as AxiosError);
     } finally {
       setLoading(false);
     }
-  }, [codeGroup]);
+  }, [instanceCodeFqn]);
 
   useEffect(() => {
     fetchInstanceCode();
@@ -90,15 +93,57 @@ const InstanceCodeGroupDetailsPage = () => {
       }
       setRelatedTablesLoading(true);
       try {
-        const response = await getTableList({
-          fields: 'columns,extension',
-          limit: 200,
+        // Column-level custom properties (instanceCodeName included) are
+        // indexed for search as columns.customPropertiesTyped - filtering
+        // there server-side means only the handful of tables that actually
+        // link to this InstanceCode come back, instead of paging through
+        // and scanning every column of every table in the instance
+        // client-side (what this used to do, and why opening this page
+        // could take a very long time on a large itmeta dataset).
+        const response = await searchQuery({
+          query: '*',
+          pageNumber: 1,
+          pageSize: 100,
+          searchIndex: SearchIndex.TABLE,
+          queryFilter: {
+            query: {
+              bool: {
+                must: [
+                  {
+                    nested: {
+                      path: 'columns.customPropertiesTyped',
+                      query: {
+                        bool: {
+                          must: [
+                            {
+                              term: {
+                                'columns.customPropertiesTyped.name':
+                                  'instanceCodeName',
+                              },
+                            },
+                            {
+                              term: {
+                                'columns.customPropertiesTyped.refId':
+                                  instanceCode.id,
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+            },
+          },
         });
+
         const matches: RelatedTableMatch[] = [];
-        response.data.forEach((table) => {
-          (table.columns ?? []).forEach((column: Column) => {
+        response.hits.hits.forEach((hit) => {
+          const table = hit._source as unknown as TableEntity;
+          (table.columns ?? []).forEach((column) => {
             const linkedInstanceCode = column.extension?.instanceCodeName as
-              | EntityReference
+              | { id?: string }
               | undefined;
             if (linkedInstanceCode?.id === instanceCode.id) {
               matches.push({ table, columnName: column.name });
@@ -134,6 +179,8 @@ const InstanceCodeGroupDetailsPage = () => {
 
     return Array.from(grouped.entries());
   }, [instanceCode, t]);
+
+  const codeGroup = instanceCode?.codeGroup ?? instanceCodeFqn;
 
   const { breadcrumbs } = useBreadcrumbs({
     items: [
@@ -299,46 +346,82 @@ const InstanceCodeGroupDetailsPage = () => {
     );
   }, [instanceCode, codeGroup, t]);
 
+  const uniqueRelatedTables = useMemo(() => {
+    const byId = new Map<string, TableEntity>();
+    relatedTables.forEach((match) => {
+      if (match.table.id) {
+        byId.set(match.table.id, match.table);
+      }
+    });
+
+    return Array.from(byId.values());
+  }, [relatedTables]);
+
+  const RELATED_TABLE_PREVIEW_COUNT = 10;
+  const visibleRelatedTables = showAllRelatedTables
+    ? uniqueRelatedTables
+    : uniqueRelatedTables.slice(0, RELATED_TABLE_PREVIEW_COUNT);
+
   const relatedTablesPanel = useMemo(
     () => (
       <Card style={{ padding: 20 }} variant="elevated">
         <Typography className="tw:mb-3" size="text-md" weight="semibold">
           {t('label.related-table-plural-kb-cust')}
         </Typography>
+        <div className="tw:border-b tw:border-secondary tw:mb-3" />
         {relatedTablesLoading ? (
           <Loader size="small" />
-        ) : relatedTables.length === 0 ? (
+        ) : uniqueRelatedTables.length === 0 ? (
           <Typography className="tw:text-tertiary" size="text-sm">
             {t('message.no-data-message', {
               entity: t('label.related-table-plural-kb-cust'),
             })}
           </Typography>
         ) : (
-          <Box direction="col" gap={4}>
-            {relatedTables.map((match) => (
-              <Link
-                className="no-underline"
-                key={`${match.table.id}-${match.columnName}`}
-                to={entityUtilClassBase.getEntityLink(
-                  EntityType.TABLE,
-                  match.table.fullyQualifiedName ?? ''
-                )}>
-                <Typography
-                  className="tw:text-brand"
-                  size="text-sm"
-                  weight="medium">
-                  {match.table.displayName || match.table.name}
-                </Typography>
-                <Typography className="tw:text-tertiary" size="text-xs">
-                  {match.columnName}
-                </Typography>
-              </Link>
-            ))}
-          </Box>
+          <>
+            <Box direction="col" gap={3}>
+              {visibleRelatedTables.map((table) => (
+                <Link
+                  className="no-underline hover:tw:underline"
+                  key={table.id}
+                  to={entityUtilClassBase.getEntityLink(
+                    EntityType.TABLE,
+                    table.fullyQualifiedName ?? ''
+                  )}>
+                  <Typography
+                    className="tw:text-blue-600"
+                    size="text-sm"
+                    weight="medium">
+                    {table.displayName || table.name}
+                  </Typography>
+                </Link>
+              ))}
+            </Box>
+            {uniqueRelatedTables.length > RELATED_TABLE_PREVIEW_COUNT && (
+              <div className="tw:mt-6 tw:pt-4 tw:border-t tw:border-secondary">
+                <AntdButton
+                  className="p-0"
+                  data-testid="related-tables-toggle"
+                  size="small"
+                  type="link"
+                  onClick={() => setShowAllRelatedTables((prev) => !prev)}>
+                  {showAllRelatedTables
+                    ? t('label.show-less')
+                    : t('label.more')}
+                </AntdButton>
+              </div>
+            )}
+          </>
         )}
       </Card>
     ),
-    [relatedTables, relatedTablesLoading, t]
+    [
+      uniqueRelatedTables,
+      visibleRelatedTables,
+      relatedTablesLoading,
+      showAllRelatedTables,
+      t,
+    ]
   );
 
   const ownersPanel = useMemo(
@@ -347,6 +430,7 @@ const InstanceCodeGroupDetailsPage = () => {
         <Typography className="tw:mb-3" size="text-md" weight="semibold">
           {t('label.owner-kb-cust')}
         </Typography>
+        <div className="tw:border-b tw:border-secondary tw:mb-3" />
         {ownersByType.length === 0 ? (
           <Typography className="tw:text-tertiary" size="text-sm">
             {t('message.no-data-message', {
@@ -377,14 +461,30 @@ const InstanceCodeGroupDetailsPage = () => {
     <Box className="tw:p-6" direction="col" gap={5}>
       {breadcrumbs}
       <Card style={{ padding: 24 }} variant="elevated">
-        <Box direction="col" gap={2}>
-          <Box align="center" direction="row" gap={3}>
-            <Typography size="text-xl" weight="semibold">
-              {instanceCode?.codeGroupName || codeGroup}
+        <Box align="center" direction="row" gap={4}>
+          <Box
+            align="center"
+            className="tw:bg-brand-50 tw:rounded-xl tw:shrink-0"
+            justify="center"
+            style={{ width: 48, height: 48 }}>
+            <InstanceCodeIcon
+              className="tw:text-brand"
+              height={24}
+              width={24}
+            />
+          </Box>
+          <Box direction="col" gap={1}>
+            <Box align="center" direction="row" gap={3}>
+              <Typography size="text-xl" weight="semibold">
+                {instanceCode?.codeGroupName || codeGroup}
+              </Typography>
+              <Badge color="brand" size="md">
+                {codeGroup}
+              </Badge>
+            </Box>
+            <Typography className="tw:text-tertiary" size="text-sm">
+              {t('label.instance-code-kb-cust')}
             </Typography>
-            <Badge color="brand" size="md">
-              {codeGroup}
-            </Badge>
           </Box>
         </Box>
       </Card>

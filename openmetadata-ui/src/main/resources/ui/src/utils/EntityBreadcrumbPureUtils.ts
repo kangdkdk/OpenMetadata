@@ -305,7 +305,7 @@ export const getEntityBreadcrumbs = (
       );
     case EntityType.INSTANCE_CODE:
       return getBreadcrumbForInstanceCode(
-        entity as { codeGroup?: string; codeGroupName?: string }
+        entity as { name?: string; codeGroup?: string; codeGroupName?: string }
       );
     case EntityType.REPORT_PROJECT:
       return getBreadcrumbForReportProject(

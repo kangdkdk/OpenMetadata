@@ -313,6 +313,7 @@ export const getBreadcrumbForKnowledgePage = (
 ];
 
 export const getBreadcrumbForInstanceCode = (entity: {
+  name?: string;
   codeGroup?: string;
   codeGroupName?: string;
 }) => [
@@ -322,7 +323,7 @@ export const getBreadcrumbForInstanceCode = (entity: {
   },
   {
     name: entity.codeGroupName || entity.codeGroup || '',
-    url: entity.codeGroup ? getInstanceCodeGroupPath(entity.codeGroup) : '',
+    url: entity.name ? getInstanceCodeGroupPath(entity.name) : '',
   },
 ];
 

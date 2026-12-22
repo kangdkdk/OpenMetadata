@@ -77,8 +77,7 @@ public class InstanceCodeRepositoryKbCust extends EntityRepository<InstanceCode>
               recordChangeIfDifferent(
                   "codeGroupName", original.getCodeGroupName(), updated.getCodeGroupName()));
       compareAndUpdate(
-          "codes",
-          () -> recordChangeIfDifferent("codes", original.getCodes(), updated.getCodes()));
+          "codes", () -> recordChangeIfDifferent("codes", original.getCodes(), updated.getCodes()));
       compareAndUpdate(
           "active",
           () -> recordChangeIfDifferent("active", original.getActive(), updated.getActive()));
