@@ -19,6 +19,8 @@ export interface LeftSidebarItem {
   icon: SvgComponent;
   dataTestId: string;
   children?: Array<LeftSidebarItem>;
+  /** KB Custom: restrict this nav entry to admin users only. */
+  adminOnly?: boolean;
 }
 
 export interface LeftSidebarItemProps {

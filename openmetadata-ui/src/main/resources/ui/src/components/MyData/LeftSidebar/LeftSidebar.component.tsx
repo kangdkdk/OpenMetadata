@@ -24,6 +24,7 @@ import {
   SIDEBAR_NESTED_KEYS,
 } from '../../../constants/LeftSidebar.constants';
 import { SidebarItem } from '../../../enums/sidebar.enum';
+import { useAuth } from '../../../hooks/authHooks';
 import { useCurrentUserPreferences } from '../../../hooks/currentUserStore/useCurrentUserStore';
 import useCustomLocation from '../../../hooks/useCustomLocation/useCustomLocation';
 import { useSidebarItems } from '../../../hooks/useSidebarItems';
@@ -46,8 +47,22 @@ const LeftSidebar = () => {
   const { i18n } = useTranslation();
   const isDirectionRTL = useMemo(() => i18n.dir() === 'rtl', [i18n]);
   const [openKeys, setOpenKeys] = useState<string[]>([]);
+  const { isAdminUser } = useAuth();
 
-  const sideBarItems = useSidebarItems();
+  const allSideBarItems = useSidebarItems();
+
+  const sideBarItems = useMemo(() => {
+    if (isAdminUser) {
+      return allSideBarItems;
+    }
+
+    return allSideBarItems
+      .filter((item) => !item.adminOnly)
+      .map((item) => ({
+        ...item,
+        children: item.children?.filter((child) => !child.adminOnly),
+      }));
+  }, [allSideBarItems, isAdminUser]);
 
   const selectedKeys = useMemo(() => {
     const pathArray = location.pathname.split('/');
@@ -68,13 +83,15 @@ const LeftSidebar = () => {
 
   const LOWER_SIDEBAR_TOP_SIDEBAR_MENU_ITEMS: MenuProps['items'] = useMemo(
     () =>
-      [SETTING_ITEM, LOGOUT_ITEM].map((item) => ({
-        key: item.key,
-        icon: <Icon component={item.icon} />,
-        onClick: item.key === SidebarItem.LOGOUT ? handleLogoutClick : noop,
-        label: <LeftSidebarItem data={item} />,
-      })),
-    [handleLogoutClick]
+      [SETTING_ITEM, LOGOUT_ITEM]
+        .filter((item) => isAdminUser || !item.adminOnly)
+        .map((item) => ({
+          key: item.key,
+          icon: <Icon component={item.icon} />,
+          onClick: item.key === SidebarItem.LOGOUT ? handleLogoutClick : noop,
+          label: <LeftSidebarItem data={item} />,
+        })),
+    [handleLogoutClick, isAdminUser]
   );
 
   const menuItems = useMemo(() => {

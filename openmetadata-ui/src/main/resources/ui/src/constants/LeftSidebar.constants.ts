@@ -73,6 +73,7 @@ export const SIDEBAR_LIST: Array<LeftSidebarItem> = [
     redirect_url: ROUTES.PLATFORM_LINEAGE,
     icon: PlatformLineageIcon,
     dataTestId: `app-bar-item-${SidebarItem.LINEAGE}`,
+    adminOnly: true,
   },
   {
     key: ROUTES.OBSERVABILITY,
@@ -93,6 +94,7 @@ export const SIDEBAR_LIST: Array<LeftSidebarItem> = [
         redirect_url: ROUTES.INCIDENT_MANAGER,
         icon: IncidentMangerIcon,
         dataTestId: `app-bar-item-${SidebarItem.INCIDENT_MANAGER}`,
+        adminOnly: true,
       },
       {
         key: ROUTES.OBSERVABILITY_ALERTS,
@@ -100,6 +102,7 @@ export const SIDEBAR_LIST: Array<LeftSidebarItem> = [
         redirect_url: ROUTES.OBSERVABILITY_ALERTS,
         icon: AlertIcon,
         dataTestId: `app-bar-item-${SidebarItem.OBSERVABILITY_ALERT}`,
+        adminOnly: true,
       },
       {
         key: ROUTES.TEST_LIBRARY,
@@ -107,6 +110,7 @@ export const SIDEBAR_LIST: Array<LeftSidebarItem> = [
         redirect_url: ROUTES.TEST_LIBRARY,
         icon: DataQualityRulesIcon,
         dataTestId: `app-bar-item-test-library`,
+        adminOnly: true,
       },
     ],
   },
@@ -119,12 +123,14 @@ export const SIDEBAR_LIST: Array<LeftSidebarItem> = [
     ),
     icon: InsightsIcon,
     dataTestId: `app-bar-item-${SidebarItem.DATA_INSIGHT}`,
+    adminOnly: true,
   },
   {
     key: ROUTES.DATA_MARKETPLACE_SECTION,
     title: 'label.data-marketplace-section',
     icon: MarketplaceIcon,
     dataTestId: SidebarItem.DATA_MARKETPLACE_SECTION,
+    adminOnly: true,
     children: [
       {
         key: ROUTES.DATA_MARKETPLACE,
@@ -154,6 +160,7 @@ export const SIDEBAR_LIST: Array<LeftSidebarItem> = [
     title: 'label.govern',
     icon: GovernIcon,
     dataTestId: SidebarItem.GOVERNANCE,
+    adminOnly: true,
     children: [
       {
         key: ROUTES.GLOSSARY,
@@ -201,6 +208,7 @@ export const SETTING_ITEM = {
   redirect_url: ROUTES.SETTINGS,
   icon: SettingsIcon,
   dataTestId: `app-bar-item-${SidebarItem.SETTINGS}`,
+  adminOnly: true,
 };
 
 export const LOGOUT_ITEM = {
@@ -208,4 +216,5 @@ export const LOGOUT_ITEM = {
   title: 'label.logout',
   icon: LogoutIcon,
   dataTestId: `app-bar-item-${SidebarItem.LOGOUT}`,
+  adminOnly: false,
 };

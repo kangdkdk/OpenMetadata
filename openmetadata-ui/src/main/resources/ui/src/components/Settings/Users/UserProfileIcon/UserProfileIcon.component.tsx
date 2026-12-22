@@ -10,15 +10,13 @@
  *  See the License for the specific language governing permissions and
  *  limitations under the License.
  */
-import { Button, Dropdown, Radio, Tag, Tooltip, Typography } from 'antd';
+import { Button, Dropdown, Tooltip, Typography } from 'antd';
 import { ItemType } from 'antd/lib/menu/hooks/useItems';
-import { isEmpty, orderBy } from 'lodash';
+import { isEmpty } from 'lodash';
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { ReactComponent as DropDownIcon } from '../../../../assets/svg/drop-down.svg';
-import { ReactComponent as IconStruct } from '../../../../assets/svg/ic-inherited-roles.svg';
-import { ReactComponent as PersonaIcon } from '../../../../assets/svg/ic-persona.svg';
 import { ReactComponent as RoleIcon } from '../../../../assets/svg/ic-roles.svg';
 import { ReactComponent as LogoutIcon } from '../../../../assets/svg/logout.svg';
 import { ReactComponent as TeamIcon } from '../../../../assets/svg/teams-grey.svg';
@@ -57,9 +55,7 @@ const renderLimitedListMenuItem = ({
   itemKey,
 }: ListMenuItemProps) => {
   const remainingCount =
-    listItems.length ?? 0 > sizeLimit
-      ? (listItems.length ?? sizeLimit) - sizeLimit
-      : 0;
+    listItems.length > sizeLimit ? listItems.length - sizeLimit : 0;
 
   const items = listItems.slice(0, sizeLimit);
 
@@ -89,9 +85,7 @@ const renderLimitedListMenuItem = ({
 };
 
 export const UserProfileIcon = () => {
-  const { currentUser, selectedPersona, setSelectedPersona } =
-    useApplicationStore();
-  const defaultPersona = currentUser?.defaultPersona;
+  const { currentUser, selectedPersona } = useApplicationStore();
   const { onLogoutHandler } = useAuthProvider();
 
   const [isImgUrlValid, setIsImgUrlValid] = useState<boolean>(true);
@@ -100,7 +94,6 @@ export const UserProfileIcon = () => {
     ImageQuality['6x'],
     currentUser?.profile?.images
   );
-  const [showAllPersona, setShowAllPersona] = useState<boolean>(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState<boolean>(false);
 
   const handleOnImageError = useCallback(() => {
@@ -108,10 +101,6 @@ export const UserProfileIcon = () => {
 
     return false;
   }, []);
-
-  const handleSelectedPersonaChange = async (persona: EntityReference) => {
-    setSelectedPersona(persona);
-  };
 
   useEffect(() => {
     if (profilePicture) {
@@ -121,7 +110,7 @@ export const UserProfileIcon = () => {
     }
   }, [profilePicture]);
 
-  const { userName, teams, roles, inheritedRoles, personas } = useMemo(() => {
+  const { userName, teams, roles } = useMemo(() => {
     const userName = getEntityName(currentUser) || TERM_USER;
 
     return {
@@ -133,54 +122,8 @@ export const UserProfileIcon = () => {
           ]
         : currentUser?.roles,
       teams: currentUser?.teams,
-      inheritedRoles: currentUser?.inheritedRoles,
-      personas: (() => {
-        const directPersonas = currentUser?.personas ?? [];
-        const inheritedPersonas = currentUser?.inheritedPersonas ?? [];
-        const allPersonas = [...directPersonas, ...inheritedPersonas];
-
-        if (currentUser?.defaultPersona) {
-          allPersonas.push(currentUser.defaultPersona);
-        }
-
-        // Deduplicate by id
-        const uniquePersonasMap = new Map();
-        allPersonas.forEach((p) => uniquePersonasMap.set(p.id, p));
-
-        return Array.from(uniquePersonasMap.values());
-      })(),
     };
-  }, [currentUser, currentUser?.personas, currentUser?.inheritedPersonas]);
-
-  const personaLabelRenderer = useCallback(
-    (item: EntityReference) => {
-      const isDefaultPersona = defaultPersona?.id === item.id;
-
-      return (
-        <div
-          className="w-full d-flex items-center persona-label cursor-pointer d-flex justify-between"
-          data-testid="persona-label"
-          onClick={() => handleSelectedPersonaChange(item)}>
-          <div className="d-flex items-center default-persona-container">
-            <Typography.Text ellipsis={{ tooltip: true }}>
-              {getEntityName(item)}
-            </Typography.Text>
-
-            {isDefaultPersona && (
-              <Tag
-                className="m-l-xs default-persona-tag"
-                data-testid="default-persona-tag">
-                {t('label.default')}
-              </Tag>
-            )}
-          </div>
-
-          <Radio checked={selectedPersona?.id === item.id} />
-        </div>
-      );
-    },
-    [handleSelectedPersonaChange, selectedPersona, defaultPersona, t]
-  );
+  }, [currentUser]);
 
   const teamLabelRenderer = useCallback(
     (item: EntityReference) => (
@@ -194,61 +137,19 @@ export const UserProfileIcon = () => {
   );
 
   const readMoreTeamRenderer = useCallback(
-    (count: number, isPersona?: boolean) =>
-      isPersona ? (
-        <Typography.Text
-          className="more-teams-pill"
-          onClick={(e) => {
-            e.stopPropagation();
-            setShowAllPersona(true);
-          }}>
-          {count} {t('label.more')}
-        </Typography.Text>
-      ) : (
-        <Link
-          className="more-teams-pill"
-          to={getUserPath(currentUser?.name as string)}>
-          {count} {t('label.more')}
-        </Link>
-      ),
+    (count: number) => (
+      <Link
+        className="more-teams-pill"
+        to={getUserPath(currentUser?.name as string)}>
+        {count} {t('label.more')}
+      </Link>
+    ),
     [currentUser, t]
   );
 
   const handleCloseDropdown = useCallback(() => {
     setIsDropdownOpen(false);
   }, []);
-
-  const sortedPersonas = useMemo(() => {
-    if (!personas?.length) {
-      return [];
-    }
-
-    const defaultId = defaultPersona?.id;
-    const selectedId = selectedPersona?.id;
-
-    const others: typeof personas = [];
-    let defaultMatch: typeof defaultPersona | undefined;
-    let selectedMatch: typeof selectedPersona | undefined;
-
-    for (const p of personas) {
-      if (p.id === defaultId) {
-        defaultMatch = p;
-      } else if (p.id === selectedId) {
-        selectedMatch = p;
-      } else {
-        others.push(p);
-      }
-    }
-
-    // Sort remaining personas alphabetically
-    const sortedOthers = orderBy(others, (p) => getEntityName(p), 'asc');
-
-    return [
-      ...(defaultMatch ? [defaultMatch] : []),
-      ...(selectedMatch ? [selectedMatch] : []),
-      ...sortedOthers,
-    ];
-  }, [personas, defaultPersona?.id, selectedPersona?.id]);
 
   const items: ItemType[] = useMemo(
     () => [
@@ -266,30 +167,6 @@ export const UserProfileIcon = () => {
               {t('label.view-entity', { entity: t('label.profile') })}
             </Typography.Paragraph>
           </Link>
-        ),
-        type: 'group',
-      },
-      {
-        type: 'divider',
-      },
-      {
-        key: 'personas',
-        icon: '',
-        children: renderLimitedListMenuItem({
-          listItems: sortedPersonas,
-          readMoreKey: 'more-persona',
-          sizeLimit: showAllPersona ? sortedPersonas.length : 2,
-          labelRenderer: personaLabelRenderer,
-          readMoreLabelRenderer: (count) => readMoreTeamRenderer(count, true),
-          itemKey: 'personas',
-        }),
-        label: (
-          <div className="d-flex items-center gap-2">
-            <PersonaIcon className="text-base-color" height={20} width={20} />
-            <span className="font-medium text-grey-900">
-              {t('label.switch-persona')}
-            </span>
-          </div>
         ),
         type: 'group',
       },
@@ -320,32 +197,6 @@ export const UserProfileIcon = () => {
         type: 'divider',
       },
       {
-        key: 'inheritedRoles',
-        icon: '',
-        children: renderLimitedListMenuItem({
-          listItems: inheritedRoles ?? [],
-          labelRenderer: getEntityName,
-          readMoreLabelRenderer: readMoreTeamRenderer,
-          readMoreKey: 'more-inherited-roles',
-          itemKey: 'inheritedRoles',
-        }),
-        label: (
-          <div className="d-flex items-center gap-2">
-            <IconStruct className="text-base-color" height={20} width={20} />
-            <span className="font-medium text-grey-900">
-              {t('label.inherited-role-plural')}
-            </span>
-          </div>
-        ),
-        type: 'group',
-      },
-      {
-        type: 'divider',
-      },
-      {
-        type: 'divider',
-      },
-      {
         key: 'teams',
         icon: '',
         children: renderLimitedListMenuItem({
@@ -359,7 +210,7 @@ export const UserProfileIcon = () => {
           <div className="d-flex items-center gap-2">
             <TeamIcon className="text-base-color" height={20} width={20} />
             <span className="font-medium text-grey-900">
-              {t('label.team-plural')}
+              {t('label.kb-affiliation-kb-cust')}
             </span>
           </div>
         ),
@@ -383,25 +234,14 @@ export const UserProfileIcon = () => {
         type: 'group',
       },
     ],
-    [
-      currentUser,
-      userName,
-      selectedPersona,
-      teams,
-      roles,
-      personas,
-      showAllPersona,
-      sortedPersonas,
-      inheritedRoles,
-      t,
-    ]
+    [currentUser, userName, teams, roles, t, handleCloseDropdown, readMoreTeamRenderer, teamLabelRenderer]
   );
 
   return (
     <Dropdown
       menu={{
         items,
-        defaultOpenKeys: ['personas', 'roles', 'inheritedRoles', 'teams'],
+        defaultOpenKeys: ['roles', 'teams'],
         rootClassName: 'profile-dropdown w-68 p-x-md p-y-sm',
       }}
       open={isDropdownOpen}

@@ -51,9 +51,9 @@ import {
 import ProfileSectionUserDetailsCard from '../../ProfileCard/ProfileSectionUserDetailsCard.component';
 import { useApplicationsProvider } from '../Applications/ApplicationsProvider/ApplicationsProvider';
 import AccessTokenCard from './AccessTokenCard/AccessTokenCard.component';
-import UserProfilePersonas from './UserProfilePersona/UserProfilePersona.component';
 import { Props, UserPageTabs } from './Users.interface';
 import './users.less';
+import UserAccessibleTables from './UsersProfile/UserAccessibleTables-kb-cust';
 import UserPermissions from './UsersProfile/UserPermissions/UserPermissions.component';
 import UserProfileContactInfo from './UsersProfile/UserProfileContactInfo-kb-cust';
 import UserProfileRoles from './UsersProfile/UserProfileRoles/UserProfileRoles.component';
@@ -269,6 +269,17 @@ const Users = ({
           />
         ),
       },
+      {
+        label: (
+          <TabsLabel
+            id={UserPageTabs.ACCESSIBLE_TABLES}
+            isActive={activeTab === UserPageTabs.ACCESSIBLE_TABLES}
+            name={t('label.accessible-table-plural')}
+          />
+        ),
+        key: UserPageTabs.ACCESSIBLE_TABLES,
+        children: <UserAccessibleTables empId={userData.name} />,
+      },
       ...(isLoggedInUser
         ? [
             {
@@ -393,10 +404,6 @@ const Users = ({
                 (userData.extension as Record<string, string> | undefined)
                   ?.kbExno
               }
-            />
-            <UserProfilePersonas
-              updateUserDetails={updateUserDetails}
-              userData={userData}
             />
             <DomainLabelNew
               multiple

@@ -33,4 +33,5 @@ export enum UserPageTabs {
   FOLLOWING = 'following',
   ACCESS_TOKEN = 'access-token',
   PERMISSIONS = 'permissions',
+  ACCESSIBLE_TABLES = 'accessible-tables',
 }

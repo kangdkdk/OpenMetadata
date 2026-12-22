@@ -31,14 +31,12 @@ import { showErrorToast } from '../../../../../utils/ToastUtils';
 import Chip from '../../../../common/Chip/Chip.component';
 import { TagRenderer } from '../../../../common/TagRenderer/TagRenderer';
 import '../../users.less';
-import UserProfileInheritedRoles from '../UserProfileInheritedRoles/UserProfileInheritedRoles.component';
 import { UserProfileRolesProps } from './UserProfileRoles.interface';
 
 const UserProfileRoles = ({
   userRoles,
   updateUserDetails,
   isUserAdmin,
-  userData,
 }: UserProfileRolesProps) => {
   const { t } = useTranslation();
   const { isAdminUser } = useAuth();
@@ -367,7 +365,6 @@ const UserProfileRoles = ({
         </div>
         <div>{rolesRenderElement}</div>
       </div>
-      <UserProfileInheritedRoles inheritedRoles={userData?.inheritedRoles} />
     </div>
   );
 };

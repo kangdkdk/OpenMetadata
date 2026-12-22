@@ -62,7 +62,7 @@ const UserProfileTeams = ({
         noDataPlaceholder={t('message.no-team-found')}
       />
     ),
-    [teams, getNonDeletedTeams]
+    [teams]
   );
 
   const setUserTeams = useCallback(() => {
@@ -120,7 +120,7 @@ const UserProfileTeams = ({
 
         <div className="d-flex justify-between w-full">
           <Typography.Text className="text-sm font-medium p-l-xss">
-            {t('label.team-plural')}
+            {t('label.kb-affiliation-kb-cust')}
           </Typography.Text>
 
           <Popover
@@ -137,7 +137,7 @@ const UserProfileTeams = ({
                   </div>
 
                   <Typography.Text className="user-profile-edit-popover-card-title">
-                    {t('label.team-plural')}
+                    {t('label.kb-affiliation-kb-cust')}
                   </Typography.Text>
                 </div>
 
@@ -200,7 +200,7 @@ const UserProfileTeams = ({
             {isAdminUser && !isDeletedUser && (
               <Tooltip
                 title={t('label.edit-entity', {
-                  entity: t('label.team-plural'),
+                  entity: t('label.kb-affiliation-kb-cust'),
                 })}>
                 <EditIcon
                   className="cursor-pointer"
