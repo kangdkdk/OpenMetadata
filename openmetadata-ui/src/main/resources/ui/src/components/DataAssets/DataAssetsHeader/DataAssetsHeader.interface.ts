@@ -159,6 +159,9 @@ export type DataAssetsHeaderProps = {
   isAutoPilotWorkflowStatusLoading?: boolean;
   onCertificationUpdate?: (certificate?: Tag) => Promise<void>;
   disableRunAgentsButtonMessage?: string;
+  /** KB Custom: rendered in the same key-info row as Certification/Usage, immediately after
+   * the entity type's own extraInfo block (see TableAccessIndicator-kb-cust.tsx). */
+  extraHeaderContent?: React.ReactNode;
 } & (
   | DataAssetTable
   | DataAssetTopic

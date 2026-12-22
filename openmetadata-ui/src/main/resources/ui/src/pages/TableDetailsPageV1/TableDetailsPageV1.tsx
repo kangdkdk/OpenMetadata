@@ -28,6 +28,7 @@ import Loader from '../../components/common/Loader/Loader';
 import { GenericProvider } from '../../components/Customization/GenericProvider/GenericProvider';
 import { DataAssetsHeader } from '../../components/DataAssets/DataAssetsHeader/DataAssetsHeader.component';
 import { DataAssetWithDomains } from '../../components/DataAssets/DataAssetsHeader/DataAssetsHeader.interface';
+import TableAccessIndicator from '../../components/DataAssets/TableAccessIndicator-kb-cust';
 import { QueryVote } from '../../components/Database/TableQueries/TableQueries.interface';
 import { EntityName } from '../../components/Modals/EntityNameModal/EntityNameModal.interface';
 import PageLayoutV1 from '../../components/PageLayoutV1/PageLayoutV1';
@@ -865,6 +866,13 @@ const TableDetailsPageV1: React.FC = () => {
               dataAsset={tableDetails}
               entityType={EntityType.TABLE}
               extraDropdownContent={extraDropdownContent}
+              extraHeaderContent={
+                tableDetails.fullyQualifiedName ? (
+                  <TableAccessIndicator
+                    tableFqn={tableDetails.fullyQualifiedName}
+                  />
+                ) : undefined
+              }
               openTaskCount={feedCount.openTaskCount}
               permissions={tablePermissions}
               onCertificationUpdate={onCertificationUpdate}

@@ -135,6 +135,7 @@ export const DataAssetsHeader = ({
   isAutoPilotWorkflowStatusLoading = false,
   onCertificationUpdate,
   disableRunAgentsButtonMessage,
+  extraHeaderContent,
 }: DataAssetsHeaderProps) => {
   const { serviceCategory } = useRequiredParams<{
     serviceCategory: ServiceCategory;
@@ -880,6 +881,16 @@ export const DataAssetsHeader = ({
             )}
 
             {extraInfo}
+
+            {extraHeaderContent && (
+              <>
+                <Divider
+                  className="self-center vertical-divider"
+                  type="vertical"
+                />
+                {extraHeaderContent}
+              </>
+            )}
           </div>
         </Col>
       </Row>
